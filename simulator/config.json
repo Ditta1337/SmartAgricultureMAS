@@ -1,0 +1,12 @@
+{
+  "seed": 1,
+  "ticks": 480,
+  "minutes_per_tick": 1,
+  "tick_real_seconds": 0.05,
+  "start_time": "2027-01-04T08:00:00",
+  "rooms": ["sala_101", "sala_102"],
+  "outside_temp_c": 2.0,
+  "initial_temp_c": 18.0,
+  "noise": {"temp_sd_c": 0.3, "dropout_prob": 0.02},
+  "occupancy": {"enter_prob": 0.05, "leave_prob": 0.03, "max_people": 20}
+}
