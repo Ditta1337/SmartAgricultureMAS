@@ -1,0 +1,9 @@
+{
+  "extends": "../config.json",
+  "scenario": "S3",
+  "profile": "medium",
+  "weather": {
+    "rain_events": [{"day": 11, "hour": 3, "mm": 8.0, "duration_h": 3}],
+    "overrides": [{"day_from": 4, "day_to": 8, "t_max": 34.0, "t_amp": 8.0, "wind_mean_day": 8.0, "rh_mean": 45.0}]
+  }
+}

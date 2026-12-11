@@ -1,0 +1,5 @@
+{
+  "extends": "../config.json",
+  "scenario": "S1",
+  "profile": "low"
+}

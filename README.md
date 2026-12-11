@@ -1,42 +1,101 @@
-# Obliczenia rozpowszechnione – szkielet projektu (2026/27)
+# Smart Agriculture MAS
 
-Minimalny działający przykład: **broker MQTT + symulator + agenci jako osobne procesy +
-logi do ewaluacji**. Domena (ogrzewanie dwóch sal) jest tylko przykładem – zastąpcie ją
-swoim modelem z fazy 1, zachowując zasady poniżej.
+Kontekstowe, predykcyjne nawadnianie 4 stref pola (2 ha): klasyczny MAS (A) kontra MAS z LLM (B)
+— te same czujniki, te same akcje, ten sam symulator. Broker MQTT + symulator + agenci jako
+osobne procesy + logi do ewaluacji.
 
 ## Struktura
 
 ```
-docker-compose.yml     broker MQTT (Mosquitto)
-simulator/sim.py       symulator: model środowiska, seed, szum, logi JSONL
-simulator/config.json  parametry przebiegu (seed, liczba kroków, szum, ...)
-agents/rule_agent.py   przykładowy agent regułowy (wariant klasyczny)
-contracts/api.md       kontrakt API: tematy MQTT i formaty JSON (szablon do faz 1–5)
-eval/summarize.py      metryki per przebieg + średnia i odchylenie z wielu przebiegów
-runs/                  wyniki przebiegów (nie commitujemy)
+docker-compose.yml          broker MQTT (Mosquitto)
+contracts/api.md            kontrakt API: tematy MQTT i formaty JSON ([F2] = działa w fazie 2)
+CHANGELOG.md                zmiany kontraktu od tagu faza-1
+simulator/sim.py            symulator: MQTT, walidacja komend, log prawdziwego stanu
+simulator/world.py          model świata: bilans wody stref, pompa, zbiornik, zawory, czujniki, awarie
+simulator/weather.py        pogoda i prognoza opadu (z seeda, niezależne od akcji agentów)
+simulator/config.json       parametry bazowe (seed, długość, pole, pogoda, zakłócenia)
+simulator/profiles.json     profile zakłóceń low / medium / high (tabela z fazy 1)
+simulator/scenarios/        scenariusze S1–S5 z fazy 1
+simulator/inject.py         awarie i zmiana zakłóceń na żywo
+simulator/probe.py          sonda walidacji komend (poprawne i błędne komendy -> ack)
+tests/                      testy symulatora (bez brokera)
+docs/simulator.md           model, konfiguracja zakłóceń, format logu prawdy
+agents/                     agenci
+eval/summarize.py           metryki z wielu przebiegów
+runs/                       wyniki przebiegów (nie commitujemy)
 ```
 
-## Uruchomienie (ok. 5 minut)
+## Uruchomienie od zera
 
-Wymagania: Python 3.10+, Docker (albo dowolny broker MQTT na localhost:1883).
+Wymagania: Python 3.10+, Docker (albo dowolny broker MQTT na `localhost:1883`).
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 docker compose up -d                                  # broker MQTT
 
-# terminale 1 i 2: agenci
-python agents/rule_agent.py --room sala_101
-python agents/rule_agent.py --room sala_102
-
-# terminal 3: symulator (agenci kończą pracę razem z nim)
-python simulator/sim.py --seed 1 --run-id seed1
+python simulator/sim.py --seed 1                      # scenariusz S1, 14 dni, 0,5 s na krok
 ```
 
-Powtórzcie dla kilku seedów (np. 1–5), a potem:
+Wynik przebiegu: `runs/<scenariusz>_seed<N>_<data>/events.jsonl` (log prawdziwego stanu)
+i `config.json` (pełna konfiguracja przebiegu). Własna nazwa: `--run-id seed1`.
+
+Podgląd tego, co widzą agenci (opcjonalnie, jeśli macie klienta Mosquitto):
+`mosquitto_sub -t 'agro/#' -v`.
+
+### Symulator — seed, scenariusz, parametry
 
 ```bash
-python eval/summarize.py runs/*
+python simulator/sim.py --seed 7                                     # inny seed
+python simulator/sim.py --config simulator/scenarios/S5.json --seed 3 # scenariusz z fazy 1 (S1–S5)
+python simulator/sim.py --days 2 --tick-real-seconds 0.1             # krótszy / szybszy przebieg
+python simulator/sim.py --set disturbances.dropout.prob=0.2 \
+                        --set disturbances.delay.enabled=true        # dowolny parametr z configu
+python simulator/sim.py --offline --tick-real-seconds 0              # bez brokera (sam model)
+```
+
+Zakłócenia zmienia się **w pliku konfiguracyjnym, bez zmiany kodu** — `simulator/config.json`
+(domyślny) albo plik scenariusza `simulator/scenarios/S1…S5.json` (dziedziczy po `config.json`
+i nadpisuje wybrane pola; wybór flagą `--config`). Klucze: `"profile"` (`low`/`medium`/`high`,
+wartości profili w `simulator/profiles.json`),
+sekcja `"disturbances"` (szum, gubienie próbek, opóźnienie, dryft, awarie komend zaworu,
+fałszywe prognozy) i lista `"faults"` (awaria pompy/zaworu, zawieszony lub wyłączony czujnik
+o zadanej porze i długości). Pełny opis: [`docs/simulator.md`](docs/simulator.md).
+
+### Zakłócenie na żywo (demo)
+
+Przy działającym symulatorze, w drugim terminalu (każdy nowy terminal: najpierw aktywacja `.venv`):
+
+```bash
+source .venv/bin/activate                                    # Windows: .venv\Scripts\activate
+python simulator/inject.py pump_offline --duration-h 6       # pompa stoi 6 h (24 kroki)
+python simulator/inject.py valve_offline --target valve_Z2   # awaria zaworu Z2
+python simulator/inject.py sensor_stuck --target soil_vwc_Z3 # zawieszony czujnik
+python simulator/inject.py noise --sigma 4 --scale 3         # szum jak w profilu high
+python simulator/inject.py set dropout prob=0.3              # gubienie 30% próbek
+python simulator/inject.py clear                             # usuń wszystkie awarie
+python simulator/inject.py pause   /   resume   /   speed 0.1
+```
+
+Każde wstrzyknięcie jest potwierdzane (`sim/inject/ack`) i trafia do logu prawdy.
+Awaria urządzenia jest widoczna dla agentów w `agro/device/.../state` (`"fault": "offline"`)
+i w odrzuceniach komend; awarie czujników widać tylko po danych.
+
+### Powtarzalność
+
+Ten sam seed i ta sama konfiguracja dają identyczny log prawdy (poza `wall_time` w `run_start`/`run_end`):
+
+```bash
+python simulator/sim.py --offline --tick-real-seconds 0 --seed 4 --run-id a
+python simulator/sim.py --offline --tick-real-seconds 0 --seed 4 --run-id b
+diff <(grep -v '"run_' runs/a/events.jsonl) <(grep -v '"run_' runs/b/events.jsonl) && echo identyczne
+```
+
+### Walidacja komend i testy
+
+```bash
+python simulator/probe.py                # przy działającym symulatorze: 16 komend, oczekiwane ack
+python -m unittest discover tests        # testy modelu, walidacji, awarii i powtarzalności
 ```
 
 ## Zasady, których się trzymamy przez cały projekt
@@ -44,7 +103,7 @@ python eval/summarize.py runs/*
 1. **Rozproszenie:** każdy agent to osobny proces; komunikacja tylko przez broker.
 2. **Kontrakt:** oba warianty MAS (klasyczny i z LLM) używają tego samego `contracts/api.md`
    – tych samych czujników i tych samych akcji.
-3. **Powtarzalność:** seed ustala losową część świata (obecność osób, szum, gubienie próbek).
+3. **Powtarzalność:** seed ustala losową część świata (pogoda, prognoza, szum, awarie).
    Czas reakcji agentów przez sieć może się różnić między przebiegami – dlatego wyniki
    podajemy jako średnią i rozrzut z co najmniej 5 przebiegów.
 4. **Logi:** wszystko, co będzie potrzebne do ewaluacji, trafia do `runs/<run_id>/events.jsonl`.
@@ -53,7 +112,3 @@ python eval/summarize.py runs/*
 6. **Dane:** wyłącznie syntetyczne, bez prawdziwych danych osobowych.
 7. **Wersje:** po każdej fazie tag w repozytorium: `faza-1`, `faza-2`, ... `faza-5`.
 
-## Deklaracja użycia narzędzi AI
-
-Na końcu README każdego projektu: jakich narzędzi AI użyliście (np. do pisania kodu
-lub tekstu) i do czego. Każda osoba musi umieć wyjaśnić kod ze swojej części.

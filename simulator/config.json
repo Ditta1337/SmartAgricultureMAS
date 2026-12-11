@@ -1,12 +1,57 @@
 {
+  "scenario": "S1",
   "seed": 1,
-  "ticks": 480,
-  "minutes_per_tick": 1,
-  "tick_real_seconds": 0.05,
-  "start_time": "2027-01-04T08:00:00",
-  "rooms": ["sala_101", "sala_102"],
-  "outside_temp_c": 2.0,
-  "initial_temp_c": 18.0,
-  "noise": {"temp_sd_c": 0.3, "dropout_prob": 0.02},
-  "occupancy": {"enter_prob": 0.05, "leave_prob": 0.03, "max_people": 20}
+  "days": 14,
+  "minutes_per_tick": 15,
+  "tick_real_seconds": 0.5,
+  "startup_delay_s": 1.0,
+  "start_time": "2027-07-01T00:00:00",
+  "truth_mqtt": true,
+  "profile": "low",
+
+  "field": {
+    "pump": {"flow_m3_h": 6.0},
+    "tank": {"capacity_m3": 60.0, "init_pct": 80.0, "inflow_m3_h": 5.0, "min_pct_for_pump": 5.0},
+    "daily_limit_m3": null,
+    "zones": {
+      "Z1": {"crop": "kukurydza", "soil": "gliniasta", "irrigation": "sprinkler", "area_m2": 5000,
+             "zr_m": 0.5, "kc": 1.15, "runoff": 0.0, "drain_k": 0.05,
+             "theta_wp": 12.0, "theta_stress": 20.0, "theta_fc": 32.0, "theta_sat": 45.0, "theta_init": 26.0},
+      "Z2": {"crop": "ziemniaki", "soil": "gliniasta", "irrigation": "sprinkler", "area_m2": 5000,
+             "zr_m": 0.4, "kc": 1.1, "runoff": 0.0, "drain_k": 0.05,
+             "theta_wp": 12.0, "theta_stress": 21.0, "theta_fc": 32.0, "theta_sat": 45.0, "theta_init": 26.0},
+      "Z3": {"crop": "truskawki", "soil": "piaszczysta", "irrigation": "drip", "area_m2": 5000,
+             "zr_m": 0.3, "kc": 0.9, "runoff": 0.0, "drain_k": 0.15,
+             "theta_wp": 6.0, "theta_stress": 11.0, "theta_fc": 18.0, "theta_sat": 38.0, "theta_init": 15.0},
+      "Z4": {"crop": "winorośl", "soil": "gliniasta (stok)", "irrigation": "drip", "area_m2": 5000,
+             "zr_m": 0.6, "kc": 0.8, "runoff": 0.25, "drain_k": 0.05,
+             "theta_wp": 10.0, "theta_stress": 17.0, "theta_fc": 28.0, "theta_sat": 42.0, "theta_init": 22.0}
+    }
+  },
+
+  "et0": {"a": 0.6, "b": 0.03, "c": 0.05},
+
+  "weather": {
+    "t_mean": 21.0, "t_amp": 6.0, "t_day_sd": 1.5,
+    "rh_mean": 65.0,
+    "wind_mean_day": 3.0, "wind_mean_night": 1.5, "wind_weibull_k": 2.0,
+    "solar_max": 900.0, "sunrise_h": 5, "sunset_h": 21,
+    "rain_markov": {"enabled": false, "p_dry_to_wet": 0.01, "p_wet_to_wet": 0.6,
+                    "gamma_shape": 0.8, "gamma_scale_mm": 1.5},
+    "rain_events": [
+      {"day": 4, "hour": 15, "mm": 12.0, "duration_h": 3},
+      {"day": 10, "hour": 2, "mm": 8.0, "duration_h": 4}
+    ],
+    "overrides": []
+  },
+
+  "forecast": {"every_ticks": 4, "noise_sd": 0.1, "phantom_events": []},
+
+  "validation": {"max_cmd_age_ticks": 4},
+
+  "disturbances": {},
+
+  "faults": [],
+
+  "events": []
 }

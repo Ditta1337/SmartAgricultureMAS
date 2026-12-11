@@ -1,0 +1,8 @@
+{
+  "extends": "../config.json",
+  "scenario": "S5",
+  "profile": "high",
+  "faults": [
+    {"type": "sensor_stuck", "target": "soil_vwc_Z3", "day": 4, "hour": 0}
+  ]
+}

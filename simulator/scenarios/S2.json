@@ -1,0 +1,16 @@
+{
+  "extends": "../config.json",
+  "scenario": "S2",
+  "profile": "medium",
+  "field": {"zones": {"Z1": {"theta_init": 24.0}}},
+  "weather": {
+    "rain_events": [
+      {"day": 3, "hour": 18, "mm": 10.0, "duration_h": 3},
+      {"day": 7, "hour": 6, "mm": 14.0, "duration_h": 4}
+    ]
+  },
+  "forecast": {
+    "phantom_events": [{"day": 11, "hour": 14, "mm": 12.0, "duration_h": 3}]
+  },
+  "disturbances": {"false_forecast": {"enabled": false}}
+}
