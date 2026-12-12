@@ -41,6 +41,26 @@ python simulator/sim.py --seed 1                      # scenariusz S1, 14 dni, 0
 Wynik przebiegu: `runs/<scenariusz>_seed<N>_<data>/events.jsonl` (log prawdziwego stanu)
 i `config.json` (pełna konfiguracja przebiegu). Własna nazwa: `--run-id seed1`.
 
+### Agent regułowy (faza 2)
+
+Prosty agent nawadniania `agents/rule_agent.py` zna świat tylko z `agro/#`. Gdy wygładzona
+wilgotność strefy spadnie poniżej progu START, włącza `pump_P1` i otwiera `valve_<zone>` na 60 min.
+Otwarcie ponawia, dopóki strefa nie osiągnie progu STOP. Naraz otwiera maks. 2 zawory.
+Respektuje awarie pompy i zaworów, brak wody, limit dobowy i okna `no_irrigation` z `agro/event`.
+Kończy pracę po `agro/control` `stop`. Uruchom go w osobnym terminalu **przed** symulatorem:
+
+```bash
+python agents/rule_agent.py                          # opcje: --duration 30 --max-open 1 --zones Z1,Z3
+python simulator/sim.py --seed 1 --days 2 --tick-real-seconds 0.1
+```
+
+W logu prawdy (`runs/<run_id>/events.jsonl`) komendy agenta to rekordy `command` z `accepted: true`.
+
+Ograniczenie: agent ufa czujnikom. W profilach `medium` i `high` czujnik `soil_vwc_Z2` ma dryft
+i zawyża odczyt, więc agent nie podlewa Z2, chociaż prawdziwa wilgotność spada poniżej progu
+stresu (np. w S4). Tak samo zawieszony czujnik Z3 w S5 go myli. Zostawiamy to celowo jako punkt
+odniesienia dla wariantu z LLM.
+
 Podgląd tego, co widzą agenci (opcjonalnie, jeśli macie klienta Mosquitto):
 `mosquitto_sub -t 'agro/#' -v`.
 
@@ -138,3 +158,4 @@ python -m unittest discover tests        # testy modelu, walidacji, awarii i pow
 ## Wykorzystanie AI
 
 - Maciej Mężyk (wizualizator) — OpenAI Codex (m.in. Astra 6.2). Analiza wymagań, generowanie kodu interfejsu, konfiguracja WebSocket i testy integracji MQTT.
+- Artur Dwornik (agent regułowy) — Claude Code (Claude Opus 5.5). Zaproponowanie reguł agenta nawadniania.
