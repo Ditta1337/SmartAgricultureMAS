@@ -3,5 +3,6 @@ services:
     image: eclipse-mosquitto:2
     ports:
       - "1883:1883"
+      - "127.0.0.1:19001:19001"
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro

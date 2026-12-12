@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Field monitor</title>
+<link rel="stylesheet" href="/style.css">
+<main>
+<header><strong>Smart Agriculture MAS</strong><span id="status">Connecting…</span></header>
+<div class="row"><label>Open saved run <input id="log" type="file" accept=".jsonl"></label><a href="/">Reconnect live</a></div>
+<section class="heading"><div><h1 id="tick">Tick —</h1><time id="clock"></time></div>
+<button id="inject" disabled>Inject Z1 valve fault</button></section>
+<div class="layout">
+<section class="panel">
+<div class="row"><h2>Soil moisture</h2><select id="zone" aria-label="Chart zone"><option>Z1</option><option>Z2</option><option>Z3</option><option>Z4</option></select></div>
+<div class="legend"><span>● Actual</span><span>● Sensor</span><span>▮ Fault</span><span>◆ Command</span></div>
+<canvas aria-label="Moisture over time, in percent"></canvas>
+<input type="range" min="0" max="0" value="0" id="seek" aria-label="Inspect tick">
+<div class="row"><span id="position">Waiting for history</span><button id="live">Go live</button></div>
+</section>
+<section class="panel">
+<div class="row"><h2>Events</h2>
+<select id="filter" aria-label="Event type"><option value="key">Key events</option><option value="fault">Faults</option><option value="command">Commands</option><option value="all">All events</option></select></div>
+<ol id="events"></ol>
+</section>
+</div>
+<section id="zones"></section>
+<section class="summary">
+<div>Water tank<strong id="tank">—</strong><meter id="level" max="100" value="0"></meter></div>
+<div>Pump P1<strong id="pump">—</strong></div>
+<div>Water used today<strong id="used">—</strong></div>
+</section>
+<script type="module" src="/main.ts"></script>
+</main>
+</html>

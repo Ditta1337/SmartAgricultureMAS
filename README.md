@@ -18,6 +18,7 @@ simulator/profiles.json     profile zakłóceń low / medium / high (tabela z fa
 simulator/scenarios/        scenariusze S1–S5 z fazy 1
 simulator/inject.py         awarie i zmiana zakłóceń na żywo
 simulator/probe.py          sonda walidacji komend (poprawne i błędne komendy -> ack)
+visualizer/                 wizualizator MQTT (TypeScript, Vite)
 tests/                      testy symulatora (bez brokera)
 docs/simulator.md           model, konfiguracja zakłóceń, format logu prawdy
 agents/                     agenci
@@ -42,6 +43,28 @@ i `config.json` (pełna konfiguracja przebiegu). Własna nazwa: `--run-id seed1`
 
 Podgląd tego, co widzą agenci (opcjonalnie, jeśli macie klienta Mosquitto):
 `mosquitto_sub -t 'agro/#' -v`.
+
+### Wizualizator na żywo
+
+Uruchom broker przez `docker compose up -d`. W osobnym terminalu z katalogu projektu
+(Node.js 22.12+ i npm) uruchom stronę przed symulatorem, żeby widzieć przebieg od pierwszego kroku.
+
+```bash
+cd visualizer
+npm ci
+npm run dev
+```
+
+Otwórz adres podany przez Vite i uruchom `python simulator/sim.py --seed 1` w terminalu z aktywnym
+środowiskiem Pythona w katalogu projektu. Symulator i agenci używają portu 1883 tego samego
+brokera, z którym strona łączy się przez MQTT po WebSocket na porcie 19001.
+
+- **Inject Z1 valve fault** wyłącza zawór Z1 na 8 kroków. Obserwuj zdarzenia i stan zaworu.
+- Wykres porównuje wilgotność gleby i pomiar czujnika z `sim/truth/state`.
+  Lista zdarzeń pokazuje m.in. komendy i wynik ich walidacji z `sim/truth/event`.
+- Kliknij zdarzenie lub przesuń suwak, żeby sprawdzić stan w danym kroku. **Go live** wraca do bieżącego kroku.
+- Historia na żywo obejmuje dane odebrane od otwarcia strony. **Open saved run** wczytuje
+  lokalnie `runs/<run_id>/events.jsonl` i odłącza MQTT. **Reconnect live** otwiera ponownie widok na żywo.
 
 ### Symulator — seed, scenariusz, parametry
 
@@ -112,3 +135,6 @@ python -m unittest discover tests        # testy modelu, walidacji, awarii i pow
 6. **Dane:** wyłącznie syntetyczne, bez prawdziwych danych osobowych.
 7. **Wersje:** po każdej fazie tag w repozytorium: `faza-1`, `faza-2`, ... `faza-5`.
 
+## Wykorzystanie AI
+
+- Maciej Mężyk (wizualizator) — OpenAI Codex (m.in. Astra 6.2). Analiza wymagań, generowanie kodu interfejsu, konfiguracja WebSocket i testy integracji MQTT.
