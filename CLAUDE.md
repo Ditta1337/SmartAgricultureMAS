@@ -85,13 +85,12 @@ simulator config). `tests/test_rule_agent.py` drives `World` + agent without a b
 `Runner.run()` ordering (commands from tick t applied at t+1, pump before valves).
 Run: `python agents/rule_agent.py` (before `sim.py`; exits on `agro/control` stop).
 
-### Placeholder not yet adapted
+### Evaluation (`eval/`)
 
-`eval/summarize.py` is leftover course boilerplate from a different domain (heater/rooms,
-`action` records) — it does **not** match the truth-log format. Treat it as a template to
-replace, not working code. Evaluation metrics
-M1–M4 should be computed from `runs/*/events.jsonl` (see end of `docs/simulator.md`); results are
-reported as mean ± spread over ≥ 5 runs.
+`eval/summarize.py runs/*` computes M1 (m³/ha), M2 (% zone-steps in `[theta_stress, theta_fc]`),
+M3 (zone-hours below `theta_stress`) and command/rejected counts from `runs/*/events.jsonl`, and
+prints a Markdown table with mean ± std. dev. Phase-2 results (3 seeds, 2 days):
+`eval/results_faza2.md`. M4 is not implemented yet. Final results: mean ± spread over ≥ 5 runs.
 
 ## Project rules (from README)
 

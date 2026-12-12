@@ -159,3 +159,4 @@ python -m unittest discover tests        # testy modelu, walidacji, awarii i pow
 
 - Maciej Mężyk (wizualizator) — OpenAI Codex (m.in. Astra 6.2). Analiza wymagań, generowanie kodu interfejsu, konfiguracja WebSocket i testy integracji MQTT.
 - Artur Dwornik (agent regułowy) — Claude Code (Claude Opus 5.5). Zaproponowanie reguł agenta nawadniania.
+- Michał Dydek (ewaluacja) — Claude Code (Claude Opus 5.5). Pomoc przy skrypcie do liczenia metryk i podsumowaniu wyników przebiegów.
