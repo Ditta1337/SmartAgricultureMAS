@@ -45,6 +45,17 @@ FAULT_TYPES = {
 }
 MAX_REASON_LEN = 300
 MAX_ID_LEN = 64
+MIN_DURATION, MAX_DURATION = 1, 120
+ENVELOPE = ("value", "agent_id", "tick", "reason", "cmd_id")
+
+
+def _short(v, limit=40):
+    """Wartość do komunikatu o odrzuceniu: JSON, ucięty, żeby powód był krótki."""
+    try:
+        s = json.dumps(v, ensure_ascii=False)
+    except (TypeError, ValueError):
+        s = repr(v)
+    return s if len(s) <= limit else s[:limit - 1] + "…"
 
 
 def _is_int(v):
@@ -71,6 +82,8 @@ class World:
         self.weather = Weather(cfg, self.seed)
         self.rng_sensors = random.Random(f"{self.seed}:sensors")
         self.rng_devices = random.Random(f"{self.seed}:devices")
+        self.rng_telemetry = random.Random(f"{self.seed}:telemetry")
+        self.pending_telemetry = {}  # tick publikacji -> [(temat, msg, qos)]
         self.dist = json.loads(json.dumps(cfg.get("disturbances", {})))
 
         f = cfg["field"]
@@ -195,10 +208,12 @@ class World:
             if not hit:
                 return False, "no_matching_fault", []
             return True, None, [self._end_fault(f, f"cleared:{source}") for f in hit]
+        if t == "phantom_forecast":
+            return self._inject_phantom(spec, source)
         if t == "set_disturbance":
             name, params = spec.get("name"), spec.get("params")
             if name == "false_forecast":
-                return False, "false_forecast_only_at_start", []
+                return False, "false_forecast_only_at_start (na żywo: type=phantom_forecast)", []
             if name not in self.dist or not isinstance(params, dict):
                 return False, f"unknown_disturbance (dozwolone: {sorted(self.dist)})", []
             unknown = set(params) - set(self.dist[name])
@@ -212,6 +227,19 @@ class World:
         except (ValueError, TypeError) as e:
             return False, str(e), []
         return True, None, [self._start_fault(f)]
+
+    def _inject_phantom(self, spec, source):
+        params = {"in_h": spec.get("in_h", 6), "mm": spec.get("mm", 12), "duration_h": spec.get("duration_h", 3)}
+        limits = {"in_h": (0, 48), "mm": (0.1, 100), "duration_h": (0.25, 24)}
+        for key, (lo, hi) in limits.items():
+            v = params[key]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+                return False, f"out_of_range:{key}={_short(v)} ({lo}..{hi})", []
+        start = self.tick + 1 + int(round(params["in_h"] * self.tph))
+        n = max(1, int(round(params["duration_h"] * self.tph)))
+        ev = self.weather.add_phantom(start, float(params["mm"]), n, source)
+        return True, None, [{"type": "phantom_forecast", "tick": self.tick, "sim_time": self.sim_time(),
+                             "event": ev, "source": source}]
 
     def begin_tick(self):
         """Początek kroku: reset licznika dobowego, koniec/start awarii, zdarzenia operatora."""
@@ -238,8 +266,10 @@ class World:
         if isinstance(raw, (bytes, bytearray, str)):
             try:
                 payload = json.loads(raw)
+            except json.JSONDecodeError as e:
+                reason = f"invalid_json:{e.msg} (pos {e.pos})"
             except (ValueError, UnicodeDecodeError):
-                reason = "invalid_json"
+                reason = "invalid_json:not UTF-8"
         else:
             payload = raw
         if reason is None:
@@ -258,35 +288,75 @@ class World:
                (raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else raw)}
         return ack, rec
 
-    def _validate_and_apply(self, actuator_id, p):
+    def _check_format(self, actuator_id, p):
+        """Format, urządzenie i zakres wartości (bez stanu świata). Zwraca powód albo None."""
         if not isinstance(p, dict):
-            return "payload_not_object"
-        for key in ("value", "agent_id", "tick", "reason", "cmd_id"):
+            return f"invalid_type:payload={_short(p)} (expected object)"
+        for key in ENVELOPE:
             if key not in p:
                 return f"missing_field:{key}"
-        unknown = set(p) - {"value", "agent_id", "tick", "reason", "cmd_id"}
+        unknown = sorted(set(p) - set(ENVELOPE))
         if unknown:
-            return f"unexpected_field:{sorted(unknown)[0]}"
-        for key in ("agent_id", "cmd_id"):
-            if not isinstance(p[key], str) or not p[key] or len(p[key]) > MAX_ID_LEN:
-                return f"invalid_field:{key}"
-        if not isinstance(p["reason"], str) or not p["reason"].strip():
-            return "invalid_field:reason"
-        if len(p["reason"]) > MAX_REASON_LEN:
-            return "reason_too_long"
+            return f"unexpected_field:{unknown[0]}"
+        for key in ("agent_id", "cmd_id", "reason"):
+            if not isinstance(p[key], str):
+                return f"invalid_type:{key}={_short(p[key])} (expected string)"
+            if not p[key].strip():
+                return f"empty_field:{key}"
+        for key, limit in (("agent_id", MAX_ID_LEN), ("cmd_id", MAX_ID_LEN), ("reason", MAX_REASON_LEN)):
+            if len(p[key]) > limit:
+                return f"too_long:{key} (len {len(p[key])}, max {limit})"
         if not _is_int(p["tick"]):
-            return "invalid_field:tick"
-        if p["tick"] > self.tick:
-            return "tick_in_future"
-        if p["tick"] < self.tick - self.max_cmd_age:
-            return "stale_command"
-        if p["cmd_id"] in self.seen_cmd_ids:
-            return "duplicate_cmd_id"
+            return f"invalid_type:tick={_short(p['tick'])} (expected integer)"
 
         value = p["value"]
         if actuator_id == "pump_P1":
             if not isinstance(value, bool):
-                return "value_must_be_bool"
+                return f"invalid_type:value={_short(value)} (expected true|false)"
+            return None
+        if not actuator_id.startswith("valve_"):
+            return f"unknown_actuator:{actuator_id} (known: {', '.join(self.actuator_ids)})"
+        zid = actuator_id[len("valve_"):]
+        if zid not in self.zones:
+            return f"unknown_zone:{zid} (known: {', '.join(self.zones)})"
+        if not isinstance(value, dict):
+            return f"invalid_type:value={_short(value)} (expected object)"
+        if "action" not in value:
+            return "missing_field:value.action"
+        action = value["action"]
+        if action not in ("open", "close"):
+            return f"unknown_action:value.action={_short(action)} (expected open|close)"
+        allowed = {"action", "duration_min"} if action == "open" else {"action"}
+        extra = sorted(set(value) - allowed)
+        if extra:
+            return f"unexpected_field:value.{extra[0]}"
+        if action == "open":
+            if "duration_min" not in value:
+                return "missing_field:value.duration_min"
+            dur = value["duration_min"]
+            if not _is_integral_number(dur):
+                return f"invalid_type:value.duration_min={_short(dur)} (expected integer)"
+            if not MIN_DURATION <= dur <= MAX_DURATION:
+                return f"out_of_range:value.duration_min={_short(dur)} ({MIN_DURATION}..{MAX_DURATION})"
+        return None
+
+    def _validate_and_apply(self, actuator_id, p):
+        # Kolejność: format i zakres -> świeżość komendy -> stan urządzeń. Dzięki temu błędna
+        # komenda nigdy nie dostaje powodu opisującego stan świata.
+        reason = self._check_format(actuator_id, p)
+        if reason:
+            return reason
+        if p["tick"] > self.tick:
+            return f"tick_in_future:tick={p['tick']} (now {self.tick})"
+        if p["tick"] < self.tick - self.max_cmd_age:
+            return f"stale_command:tick={p['tick']} (now {self.tick}, max age {self.max_cmd_age})"
+        if p["cmd_id"] in self.seen_cmd_ids:
+            return f"duplicate_cmd_id:{_short(p['cmd_id'])}"
+
+        # Powody stanu (device_fault, pump_off, tank_low, daily_limit_reached, device_error)
+        # zostają bez dopisków: agenci porównują je wprost.
+        value = p["value"]
+        if actuator_id == "pump_P1":
             if self.pump["fault"]:
                 return "device_fault"
             if value and self.tank_pct() < self.tank["min_pct_for_pump"]:
@@ -296,40 +366,19 @@ class World:
             self.pump["on"] = value
             return None
 
-        if not actuator_id.startswith("valve_"):
-            return "unknown_actuator"
-        zid = actuator_id[len("valve_"):]
-        if zid not in self.zones:
-            return "unknown_zone"
-        z = self.zones[zid]
-        if not isinstance(value, dict):
-            return "value_must_be_object"
-        action = value.get("action")
-        if action == "close":
-            if set(value) != {"action"}:
-                return "unexpected_field_in_value"
-            if z["valve_fault"]:
-                return "device_fault"
-            z["valve_open"], z["valve_remaining_min"] = False, 0.0
-            return None
-        if action != "open":
-            return "unknown_action"
-        if set(value) != {"action", "duration_min"}:
-            return "missing_field:duration_min" if "duration_min" not in value else "unexpected_field_in_value"
-        dur = value["duration_min"]
-        if not _is_integral_number(dur):
-            return "duration_not_integer"
-        if not 1 <= dur <= 120:
-            return "duration_out_of_range"
+        z = self.zones[actuator_id[len("valve_"):]]
         if z["valve_fault"]:
             return "device_fault"
+        if value["action"] == "close":
+            z["valve_open"], z["valve_remaining_min"] = False, 0.0
+            return None
         if not self.pump["on"]:
             return "pump_off"
         vf = self.dist.get("valve_cmd_failure", {})
         u = self.rng_devices.random()
         if vf.get("enabled") and u < vf.get("prob", 0.0):
             return "device_error"
-        z["valve_open"], z["valve_remaining_min"] = True, float(dur)
+        z["valve_open"], z["valve_remaining_min"] = True, float(value["duration_min"])
         return None
 
     # --- woda -------------------------------------------------------------
@@ -486,15 +535,17 @@ class World:
             out.append(("forecast", {"tick": t, "sim_time": now, **fc}, 0))
             recs.append({"type": "forecast", "tick": t, "sim_time": now, "published": fc, "truth": fc_truth})
         left = self.water_left()
-        out.append(("resource/water", {
+        telemetry = [("resource/water", {
             "tick": t, "sim_time": now, "tank_pct": round(self.tank_pct(), 2),
             "used_today_m3": round(self.used_today, 3), "limit_today_m3": self.limit_today,
-            "water_left_today_m3": round(left, 3) if left is not None else None}, 0))
-        out.append(("device/pump/P1/state", {"tick": t, "sim_time": now, "on": self.pump["on"],
-                                              "fault": self.pump["fault"]}, 0))
+            "water_left_today_m3": round(left, 3) if left is not None else None}, 0)]
+        telemetry.append(("device/pump/P1/state", {"tick": t, "sim_time": now, "on": self.pump["on"],
+                                                   "fault": self.pump["fault"]}, 0))
         for zid, z in self.zones.items():
-            out.append((f"device/valve/{zid}/state", {"tick": t, "sim_time": now, "zone": zid,
-                                                      "open": z["valve_open"], "fault": z["valve_fault"]}, 0))
+            telemetry.append((f"device/valve/{zid}/state", {"tick": t, "sim_time": now, "zone": zid,
+                                                            "open": z["valve_open"], "fault": z["valve_fault"]}, 0))
+        due, telemetry_lag = self._route_telemetry(telemetry)
+        out += due
         while self.events and self.events[0][0] <= t:
             _, _, e = self.events.pop(0)
             msg = {"tick": t, "sim_time": now, "event_id": e.get("event_id", ""), "zone": e.get("zone"),
@@ -510,10 +561,22 @@ class World:
                 for zid in ([e["zone"]] if e["zone"] else self.zones):
                     if zid in self.zones:
                         self.zones[zid]["blocked"] = True
-        recs.append(self.truth_state(sensors_truth))
+        recs.append(self.truth_state(sensors_truth, telemetry_lag))
         return out, recs
 
-    def truth_state(self, sensors_truth):
+    def _route_telemetry(self, msgs):
+        """Zakłócenie device_delay: stan urządzeń i zbiornika dochodzi 0…max_ticks kroków później
+        (z oryginalnym tick). Zwraca (wiadomości do publikacji teraz, opóźnienia do logu prawdy)."""
+        dd = self.dist.get("device_delay", {})
+        lags = {}
+        for topic, msg, qos in msgs:
+            u = self.rng_telemetry.random()  # stała liczba losowań na krok
+            lag = int(u * (dd.get("max_ticks", 0) + 1)) if dd.get("enabled") else 0
+            lags[topic] = lag
+            self.pending_telemetry.setdefault(self.tick + lag, []).append((topic, msg, qos))
+        return self.pending_telemetry.pop(self.tick, []), lags
+
+    def truth_state(self, sensors_truth, telemetry_lag=None):
         wx = self.weather.at(self.tick)
         return {
             "type": "state", "tick": self.tick, "sim_time": self.sim_time(),
@@ -532,4 +595,5 @@ class World:
                               for f in self.faults],
             "disturbances": {k: v.get("enabled", False) for k, v in self.dist.items()},
             "sensors": sensors_truth,
+            "telemetry_lag": telemetry_lag or {},
         }

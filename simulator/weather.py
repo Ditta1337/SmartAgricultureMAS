@@ -132,6 +132,14 @@ class Weather:
             self._spread(self.phantom, ev)
         self.fc_noise = fc.get("noise_sd", 0.1)
 
+    def add_phantom(self, start_tick, mm, n_ticks, source="live"):
+        """Fałszywy opad dodany w trakcie przebiegu: prognoza go pokaże, deszcz nie spadnie."""
+        for t in range(start_tick, min(start_tick + n_ticks, self.n_ticks)):
+            self.phantom[t] += mm / n_ticks
+        ev = {"start_tick": start_tick, "mm": mm, "duration_ticks": n_ticks, "source": source}
+        self.phantom_events.append(ev)
+        return ev
+
     def forecast(self, tick):
         """Zwraca (wiadomość prognozy, prawda do logu)."""
         rain_mm, rain_prob, truth = [], [], []

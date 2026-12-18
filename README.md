@@ -26,6 +26,8 @@ eval/summarize.py           metryki z wielu przebiegów
 runs/                       wyniki przebiegów (nie commitujemy)
 ```
 
+
+
 ## Uruchomienie od zera
 
 Wymagania: Python 3.10+, Docker (albo dowolny broker MQTT na `localhost:1883`).
@@ -81,10 +83,12 @@ brokera, z którym strona łączy się przez MQTT po WebSocket na porcie 19001.
 
 - **Inject Z1 valve fault** wyłącza zawór Z1 na 8 kroków. Obserwuj zdarzenia i stan zaworu.
 - Wykres porównuje wilgotność gleby i pomiar czujnika z `sim/truth/state`.
-  Lista zdarzeń pokazuje m.in. komendy i wynik ich walidacji z `sim/truth/event`.
+Lista zdarzeń pokazuje m.in. komendy i wynik ich walidacji z `sim/truth/event`.
 - Kliknij zdarzenie lub przesuń suwak, żeby sprawdzić stan w danym kroku. **Go live** wraca do bieżącego kroku.
 - Historia na żywo obejmuje dane odebrane od otwarcia strony. **Open saved run** wczytuje
-  lokalnie `runs/<run_id>/events.jsonl` i odłącza MQTT. **Reconnect live** otwiera ponownie widok na żywo.
+lokalnie `runs/<run_id>/events.jsonl` i odłącza MQTT. **Reconnect live** otwiera ponownie widok na żywo.
+
+
 
 ### Symulator — seed, scenariusz, parametry
 
@@ -95,15 +99,21 @@ python simulator/sim.py --days 2 --tick-real-seconds 0.1             # krótszy 
 python simulator/sim.py --set disturbances.dropout.prob=0.2 \
                         --set disturbances.delay.enabled=true        # dowolny parametr z configu
 python simulator/sim.py --offline --tick-real-seconds 0              # bez brokera (sam model)
+python simulator/sim.py --sync --tick-real-seconds 0 --seed 3        # z agentami: krok, gdy agenci skończą
 ```
+
+**Tryb** `--sync` **zalecamy przy ewaluacji z agentami:** symulator przechodzi do następnego kroku
+dopiero, gdy agenci przestaną publikować (cisza na `agro/#` przez 50 ms, najdłużej 5 s).
+Przebieg jest wtedy powtarzalny także przy kilku procesach agentów i trwa tyle, ile agenci
+potrzebują (14 dni z agentem ≈ 80 s). Na demo: `--sync --tick-real-seconds 0.3`.
 
 Zakłócenia zmienia się **w pliku konfiguracyjnym, bez zmiany kodu** — `simulator/config.json`
 (domyślny) albo plik scenariusza `simulator/scenarios/S1…S5.json` (dziedziczy po `config.json`
 i nadpisuje wybrane pola; wybór flagą `--config`). Klucze: `"profile"` (`low`/`medium`/`high`,
 wartości profili w `simulator/profiles.json`),
-sekcja `"disturbances"` (szum, gubienie próbek, opóźnienie, dryft, awarie komend zaworu,
-fałszywe prognozy) i lista `"faults"` (awaria pompy/zaworu, zawieszony lub wyłączony czujnik
-o zadanej porze i długości). Pełny opis: [`docs/simulator.md`](docs/simulator.md).
+sekcja `"disturbances"` (szum, gubienie próbek, opóźnienie odczytów, dryft, awarie komend zaworu,
+opóźnienie telemetrii urządzeń, fałszywe prognozy) i lista `"faults"` (awaria pompy/zaworu, zawieszony lub wyłączony czujnik
+o zadanej porze i długości). Pełny opis: `[docs/simulator.md](docs/simulator.md)`.
 
 ### Zakłócenie na żywo (demo)
 
@@ -116,6 +126,8 @@ python simulator/inject.py valve_offline --target valve_Z2   # awaria zaworu Z2
 python simulator/inject.py sensor_stuck --target soil_vwc_Z3 # zawieszony czujnik
 python simulator/inject.py noise --sigma 4 --scale 3         # szum jak w profilu high
 python simulator/inject.py set dropout prob=0.3              # gubienie 30% próbek
+python simulator/inject.py phantom_forecast --in-h 10 --mm 12 # fałszywa prognoza: 12 mm za 10 h
+python simulator/inject.py set device_delay enabled=true max_ticks=2  # opóźniony stan urządzeń
 python simulator/inject.py clear                             # usuń wszystkie awarie
 python simulator/inject.py pause   /   resume   /   speed 0.1
 ```
@@ -134,6 +146,8 @@ python simulator/sim.py --offline --tick-real-seconds 0 --seed 4 --run-id b
 diff <(grep -v '"run_' runs/a/events.jsonl) <(grep -v '"run_' runs/b/events.jsonl) && echo identyczne
 ```
 
+
+
 ### Walidacja komend i testy
 
 ```bash
@@ -141,22 +155,38 @@ python simulator/probe.py                # przy działającym symulatorze: 16 ko
 python -m unittest discover tests        # testy modelu, walidacji, awarii i powtarzalności
 ```
 
+
+
 ## Zasady, których się trzymamy przez cały projekt
 
 1. **Rozproszenie:** każdy agent to osobny proces; komunikacja tylko przez broker.
 2. **Kontrakt:** oba warianty MAS (klasyczny i z LLM) używają tego samego `contracts/api.md`
-   – tych samych czujników i tych samych akcji.
+  – tych samych czujników i tych samych akcji.
 3. **Powtarzalność:** seed ustala losową część świata (pogoda, prognoza, szum, awarie).
-   Czas reakcji agentów przez sieć może się różnić między przebiegami – dlatego wyniki
+  Czas reakcji agentów przez sieć może się różnić między przebiegami – dlatego wyniki
    podajemy jako średnią i rozrzut z co najmniej 5 przebiegów.
 4. **Logi:** wszystko, co będzie potrzebne do ewaluacji, trafia do `runs/<run_id>/events.jsonl`.
-   W wariancie z LLM logujcie dodatkowo prompt, odpowiedź, liczbę tokenów i czas odpowiedzi.
+  W wariancie z LLM logujcie dodatkowo prompt, odpowiedź, liczbę tokenów i czas odpowiedzi.
 5. **Sekrety:** klucze API tylko w `.env` (wzór w `.env.example`), nigdy w repozytorium.
 6. **Dane:** wyłącznie syntetyczne, bez prawdziwych danych osobowych.
 7. **Wersje:** po każdej fazie tag w repozytorium: `faza-1`, `faza-2`, ... `faza-5`.
+
+
 
 ## Wykorzystanie AI
 
 - Maciej Mężyk (wizualizator) — OpenAI Codex (m.in. Astra 6.2). Analiza wymagań, generowanie kodu interfejsu, konfiguracja WebSocket i testy integracji MQTT.
 - Artur Dwornik (agent regułowy) — Claude Code (Claude Opus 5.5). Zaproponowanie reguł agenta nawadniania.
 - Michał Dydek (ewaluacja) — Claude Code (Claude Opus 5.5). Pomoc przy skrypcie do liczenia metryk i podsumowaniu wyników przebiegów.
+- Maciej Brzeżawski (symulator) — Cursor (agent AI, Claude Opus 5.5). Generowanie kodu symulatora i testów, uproszczenie wzoru ET₀, walidacja komend, tryb synchroniczny i dokumentacja symulatora. Kod przejrzany, uruchomiony i przetestowany przez autora.
+
+
+
+## Wkład indywidualny
+
+
+| Osoba             | Za co odpowiadała                                                                                                                                                   | Najważniejsze pliki / commity                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Maciej Brzeżawski | symulator pola: model wody i pogody, zakłócenia i awarie (konfiguracja i na żywo), walidacja komend, log prawdy, tryb synchroniczny; kontrakt po stronie symulatora | `simulator/`, `tests/test_simulator.py`, `docs/simulator.md`, `CHANGELOG.md`; commit `3e03ab9` (faza 2) i poprawki fazy 3 |
+
+

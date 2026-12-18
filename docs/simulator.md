@@ -60,7 +60,14 @@ każde pole można nadpisać w `"disturbances"` pliku konfiguracyjnego albo flag
 | `delay` | `enabled`, `max_ticks`, `sensors` | odczyt publikowany 0…`max_ticks` kroków później, z oryginalnym `tick` |
 | `drift` | `enabled`, `sensors`, `pp_per_h`, `from_tick` | narastający błąd czujnika |
 | `valve_cmd_failure` | `enabled`, `prob` | komenda zaworu nie wykona się (`ack: device_error`) |
+| `device_delay` | `enabled`, `max_ticks` | stan pompy, zaworów i zbiornika dochodzi 0…`max_ticks` kroków później, z oryginalnym `tick` |
 | `false_forecast` | `enabled`, `prob_24h` | dzienna szansa fałszywej prognozy opadu 8–15 mm |
+
+Profile odpowiadają tabeli „Zakłócenia: 3 profile szumu” z fazy 1. Profil wyższy zawiera
+zakłócenia niższego (np. `high` ma też dryft i 2% awarii komend zaworu). Pozycje z tabeli
+przypisane do konkretnej chwili — „pompa stoi 6 h” i „Z3 zawieszony” — są awariami w scenariuszach
+S4 i S5 (lista `faults`), zgodnie z opisem scenariuszy z fazy 1. `device_delay` (opóźnienie
+telemetrii urządzeń z modelu kontekstu fazy 1) jest włączone w profilu `high`.
 
 Awarie zaplanowane — lista `"faults"` (czas: `at_tick`, albo `day` (od 1) + `hour`, albo `at` ISO;
 długość: `duration_ticks` lub `duration_h`, brak = do końca przebiegu):
@@ -79,17 +86,46 @@ Zdarzenia operatora (`agro/event`) — lista `"events"` z polami kontraktu i cza
 
 Na żywo te same awarie i zmiany zakłóceń wysyła `simulator/inject.py` (temat `sim/inject`);
 są stosowane na początku najbliższego kroku i zapisywane w logu prawdy ze źródłem `"live"`.
-`false_forecast` działa tylko od startu (fałszywe prognozy generowane są z góry).
+Losowe fałszywe prognozy (`false_forecast`) generowane są z góry, więc na żywo zamiast zmiany
+parametru wstrzykuje się pojedynczą fałszywą prognozę: `inject.py phantom_forecast --in-h 10 --mm 12`
+(prognoza zapowie 12 mm za 10 h, deszcz nie spadnie; rekord `phantom_forecast` w logu).
+
+## Walidacja komend
+
+Szczegóły i lista kodów: `contracts/api.md`, sekcja „Walidacja komend”. Powód odrzucenia ma format
+`kod:pole=wartość (podpowiedź)`, a kolejność sprawdzania to: format i zakres → świeżość komendy
+(`validation.max_cmd_age_ticks`) i duplikat `cmd_id` → stan świata. Implementacja:
+`World._check_format()` (bez stanu świata) i `World._validate_and_apply()`.
+
+## Tryb synchroniczny (`--sync`)
+
+Domyślnie krok trwa stałe `tick_real_seconds`. Gdy agentów jest kilku i decyzja przechodzi przez
+kilka procesów, część komend przy szybkim tempie wpada do różnych kroków w różnych przebiegach —
+np. dwa przebiegi S4 z agentem regułowym przy 2 ms na krok różniły się w 834 liniach logu.
+
+W trybie `--sync` symulator po opublikowaniu kroku czeka, aż na `agro/#` przez `sync.idle_ms`
+(50 ms) nie pojawi się żadna wiadomość agentów, najdłużej `sync.max_ms` (5000 ms); dopiero wtedy
+liczy następny krok. Krok trwa przy tym co najmniej `tick_real_seconds` (dla wizualizatora).
+Te same dwa przebiegi w trybie sync są identyczne, a 3 dni symulacji z agentem trwają ok. 17 s
+(14 dni ≈ 80 s). Przekroczenia `max_ms` liczy `run_end.sync_timeouts`. Zatrzymany agent nie
+blokuje symulacji — po prostu nic nie publikuje.
+
+```bash
+python simulator/sim.py --sync --tick-real-seconds 0 --seed 3      # ewaluacja: najszybciej
+python simulator/sim.py --sync --tick-real-seconds 0.3             # demo: widać przebieg
+python simulator/sim.py --sync --set sync.max_ms=30000             # faza 4: czekamy na LLM
+```
 
 ## Powtarzalność
 
 - Zegar symulacji (`tick`, `sim_time`), nie zegar systemowy; czas rzeczywisty jest tylko w `run_start`/`run_end`.
-- Osobne strumienie losowe z seeda: `weather`, `forecast`, `sensors`, `devices`. Pogoda jest
+- Osobne strumienie losowe z seeda: `weather`, `forecast`, `sensors`, `devices`, `telemetry`. Pogoda jest
   generowana z góry, a szum czujników losuje stałą liczbę liczb na czujnik i krok — **akcje agentów
   nie zmieniają pogody ani szumu**, więc warianty A i B widzą ten sam świat.
 - Komendy odebrane w trakcie kroku są wykonywane na początku następnego, w ustalonej kolejności
-  (pompa → zawory Z1…Z4 → kolejność nadejścia). Przy tym samym agencie i wystarczająco długim
-  `tick_real_seconds` przebieg jest identyczny.
+  (pompa → zawory Z1…Z4 → kolejność nadejścia). Przy tym samym agencie przebieg jest identyczny
+  w trybie `--sync` (zalecany przy ewaluacji) albo przy wystarczająco długim `tick_real_seconds`.
+  Jeśli agent wplata do `cmd_id` losowy identyfikator sesji, logi różnią się tylko polem `cmd_id`.
 - Sprawdzenie: dwa przebiegi z tym samym seedem →
   `diff <(grep -v '"run_' runs/A/events.jsonl) <(grep -v '"run_' runs/B/events.jsonl)` jest pusty.
   To samo sprawdzają testy: `python -m unittest discover tests`.
@@ -102,9 +138,10 @@ Agenci tego pliku nie widzą (oraz nie subskrybują `sim/truth/*`).
 | `type` | Kiedy | Najważniejsze pola |
 | --- | --- | --- |
 | `run_start` / `run_end` | początek / koniec | `seed`, `scenario`, `ticks`, `config_sha`, `phantom_forecasts`, `wall_time`, `used_total_m3` |
-| `state` | co krok | `zones.<Z>.theta` (prawdziwa wilgotność), `theta_stress`, `theta_fc`, `valve_open`, `blocked` (okno `no_irrigation`); `weather` (prawdziwa pogoda); `pump`; `water` (`tank_pct`, `used_today_m3`, `used_total_m3`); `last_step` (bilans ostatniego kroku: `et0_mm`, `pumped_m3`, per strefa `irr_mm`, `eta`, `etc_mm`, `drain_mm`); `active_faults`; `sensors.<id>` = `{true, measured, status}` (`ok`, `dropped`, `offline`, `stuck`, `ok+delay1`, …) |
+| `state` | co krok | `zones.<Z>.theta` (prawdziwa wilgotność), `theta_stress`, `theta_fc`, `valve_open`, `blocked` (okno `no_irrigation`); `weather` (prawdziwa pogoda); `pump`; `water` (`tank_pct`, `used_today_m3`, `used_total_m3`); `last_step` (bilans ostatniego kroku: `et0_mm`, `pumped_m3`, per strefa `irr_mm`, `eta`, `etc_mm`, `drain_mm`); `active_faults`; `sensors.<id>` = `{true, measured, status}` (`ok`, `dropped`, `offline`, `stuck`, `ok+delay1`, …); `telemetry_lag` (opóźnienie stanu urządzeń w krokach) |
 | `command` | każda komenda agenta | `actuator`, `agent_id`, `cmd_id`, `payload`, `accepted`, `reason` |
 | `fault` | start / koniec awarii | `action`, `fault` (`fault_id`, `type`, `target`, `source`: `config`/`live`, `start_tick`, `end_tick`) |
+| `phantom_forecast` | fałszywa prognoza wstrzyknięta na żywo | `event` (`start_tick`, `mm`, `duration_ticks`) |
 | `disturbance_set` / `inject_rejected` | zmiana zakłócenia na żywo / odrzucone wstrzyknięcie | `name`, `params`, `now` / `spec`, `reason` |
 | `forecast` | co publikację prognozy | `published` (to, co dostał agent), `truth` (prawdziwy i fałszywy opad w oknach) |
 | `operator_event` | publikacja `agro/event` | `event` |

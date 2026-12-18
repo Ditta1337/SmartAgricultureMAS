@@ -24,7 +24,10 @@ python simulator/sim.py --config simulator/scenarios/S5.json --seed 3
 python simulator/sim.py --set disturbances.dropout.prob=0.2 --days 2 --tick-real-seconds 0.1
 python simulator/sim.py --offline --tick-real-seconds 0 --run-id a   # no broker, model only
 
+python simulator/sim.py --sync --tick-real-seconds 0 --seed 3 # next tick only after agents go quiet (deterministic with agents)
+
 python simulator/inject.py pump_offline --duration-h 6 # live fault injection (needs running sim)
+python simulator/inject.py phantom_forecast --in-h 10 --mm 12 # live false rain forecast
 python simulator/probe.py                              # sends 16 valid/invalid commands, checks acks
 
 python -m unittest discover tests                      # all tests (no broker needed)
