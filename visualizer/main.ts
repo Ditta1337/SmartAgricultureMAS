@@ -1,11 +1,20 @@
 import mqtt from 'mqtt'
 
-type Zone = { theta: number; valve_open: boolean; valve_fault: string | null }
+type Zone = {
+  theta: number
+  valve_open: boolean
+  valve_fault: string | null
+  theta_stress: number
+  theta_fc: number
+}
+type Weather = { air_temp_c: number; rh_pct: number; wind_m_s: number; rain_mm: number; solar_w_m2?: number }
+type Forecast = { tick: number; rain_mm: number[]; rain_prob: number[]; horizon_h?: number[] }
 type State = {
   tick: number
   sim_time: string
   sensors: Record<string, { measured: number; status: string }>
   zones: Record<string, Zone>
+  weather?: Weather
   last_step?: { tick?: number; zones?: Record<string, { water_m3: number }> }
   pump: { on: boolean; fault: string | null }
   water: { tank_pct: number; used_today_m3: number }
@@ -18,6 +27,7 @@ let staleTimer: number
 let pending = false
 // Dane obliczone przez SensorAgent, oddzielone od stanu symulatora.
 const estimates = new Map<string, string>()
+const forecasts: Forecast[] = []
 
 function idle(message: string) {
   clearTimeout(staleTimer)
@@ -28,6 +38,44 @@ function idle(message: string) {
   pending = false
 }
 
+function moistureClass(zone: Zone) {
+  if (!Number.isFinite(zone.theta_stress) || !Number.isFinite(zone.theta_fc)) return ''
+  if (zone.theta < zone.theta_stress) return 'Stress'
+  if (zone.theta > zone.theta_fc) return 'Wet'
+  if (zone.theta < zone.theta_stress + 1.5) return 'Near'
+  return ''
+}
+
+function forecastAt(tick: number) {
+  let found: Forecast | undefined
+  for (const item of forecasts) if (item.tick <= tick) found = item
+  return found
+}
+
+function forecastText(forecast: Forecast | undefined, index: number) {
+  const mm = forecast?.rain_mm?.[index]
+  const prob = forecast?.rain_prob?.[index]
+  if (!Number.isFinite(mm) || !Number.isFinite(prob)) return '—'
+  return mm!.toFixed(1) + ' mm · ' + Math.round(prob! * 100) + '%'
+}
+
+function renderWeather(state: State) {
+  const weather = state.weather
+  element('temp').textContent = weather ? weather.air_temp_c.toFixed(1) + ' °C' : '—'
+  element('rain').textContent = weather ? weather.rain_mm.toFixed(1) + ' mm' : '—'
+  element('wind').textContent = weather ? weather.wind_m_s.toFixed(1) + ' m/s' : '—'
+  element('rh').textContent = weather ? weather.rh_pct.toFixed(0) + '%' : '—'
+  const forecast = forecastAt(state.tick)
+  element('fc6').textContent = forecastText(forecast, 0)
+  element('fc24').textContent = forecastText(forecast, 1)
+  element('fc48').textContent = forecastText(forecast, 2)
+}
+
+function rememberForecast(tick: number, payload: any) {
+  if (!Number.isInteger(tick) || !Array.isArray(payload?.rain_mm) || !Array.isArray(payload?.rain_prob)) return
+  forecasts.push({ tick, rain_mm: payload.rain_mm, rain_prob: payload.rain_prob, horizon_h: payload.horizon_h })
+}
+
 function render(state: State) {
   element('tick').textContent = 'Tick ' + state.tick
   element('clock').textContent = state.sim_time.slice(0, 16).replace('T', ' ') + ' · 15 min / tick'
@@ -35,13 +83,22 @@ function render(state: State) {
   ;(element('level') as HTMLMeterElement).value = state.water.tank_pct
   element('used').textContent = state.water.used_today_m3.toFixed(2) + ' m³'
   element('pump').textContent = state.pump.fault ? 'Offline' : state.pump.on ? 'On' : 'Off'
+  renderWeather(state)
   element('zones').innerHTML = Object.entries(crops).map(([id, crop]) => {
     const zone = state.zones[id]
     const water = state.last_step?.zones?.[id]?.water_m3
     const valve = zone.valve_fault ? 'Offline' : zone.valve_open ? 'Open' : 'Closed'
-    return `<article class="${valve}"><b>${id}</b> ${crop}
+    const moisture = moistureClass(zone)
+    const margin = Number.isFinite(zone.theta_stress) ? zone.theta - zone.theta_stress : null
+    const marginClass = margin == null ? '' : margin < 0 ? 'margin-bad' : margin < 1.5 ? 'margin-near' : ''
+    const band = Number.isFinite(zone.theta_stress) && Number.isFinite(zone.theta_fc)
+      ? zone.theta_stress.toFixed(1) + ' / ' + zone.theta_fc.toFixed(1) + '%' : '—'
+    const marginText = margin == null ? '—' : (margin >= 0 ? '+' : '') + margin.toFixed(2) + ' pp'
+    return `<article class="${[valve, moisture].filter(Boolean).join(' ')}"><b>${id}</b> ${crop}
       <strong>${zone.theta.toFixed(2)}%<small> actual</small></strong>
-      <dl><dt>Sensor</dt><dd id="sensor-${id}"></dd>
+      <dl><dt>Stress / FC</dt><dd>${band}</dd>
+      <dt>To stress</dt><dd class="${marginClass}">${marginText}</dd>
+      <dt>Sensor</dt><dd id="sensor-${id}"></dd>
       <dt>Agent</dt><dd id="agent-${id}"></dd>
       <dt>Water, last tick</dt><dd>${water == null ? '—' : water.toFixed(2) + ' m³'}</dd>
       <dt>Valve</dt><dd><b>${valve}</b></dd></dl></article>`
@@ -94,6 +151,32 @@ function draw(tick: number) {
   for (let n = 0; n <= 4; n++) {
     const t = first + Math.round(span * n / 4)
     ctx.fillText(String(t), x(t), height - 4)
+  }
+  const current = states[tick]?.zones[zone.value]
+  if (current && Number.isFinite(current.theta_stress) && Number.isFinite(current.theta_fc)) {
+    const yFc = y(current.theta_fc)
+    const yStress = y(current.theta_stress)
+    ctx.fillStyle = 'rgba(17,120,93,0.08)'
+    ctx.fillRect(38, yFc, width - 56, Math.max(1, yStress - yFc))
+    ctx.setLineDash([5, 4])
+    ctx.lineWidth = 1.2
+    ctx.beginPath()
+    ctx.strokeStyle = '#2f6f9f'
+    ctx.moveTo(38, yFc)
+    ctx.lineTo(width - 18, yFc)
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.strokeStyle = '#bc4819'
+    ctx.moveTo(38, yStress)
+    ctx.lineTo(width - 18, yStress)
+    ctx.stroke()
+    ctx.setLineDash([])
+    ctx.fillStyle = '#2f6f9f'
+    ctx.textAlign = 'left'
+    ctx.fillText('FC', width - 34, yFc - 3)
+    ctx.fillStyle = '#bc4819'
+    ctx.fillText('stress', width - 52, yStress - 3)
+    ctx.textAlign = 'center'
   }
   states.forEach(s => {
     if (s.zones[zone.value].valve_fault) {
@@ -205,6 +288,7 @@ function ingest(data: any) {
     selected = null
     states.length = events.length = 0
     estimates.clear()
+    forecasts.length = 0
     element('events').replaceChildren()
   }
   if (data.type === 'state') {
@@ -233,7 +317,10 @@ function ingest(data: any) {
     note = data.cmd_id
   }
   if (data.type === 'fault') label = [data.fault.target, data.fault.type, data.action].join(' · ')
-  if (data.type === 'forecast') label = 'Rain in 6 h · ' + data.published.rain_mm[0] + ' mm'
+  if (data.type === 'forecast') {
+    rememberForecast(data.tick, data.published)
+    label = 'Rain in 6 h · ' + data.published.rain_mm[0] + ' mm'
+  }
   if (data.type === 'run_start') label = data.scenario + ' · Seed ' + data.seed
   if (data.type === 'disturbance_set') label = data.name + ' · ' + JSON.stringify(data.params)
   const entry = {tick: data.tick ?? Math.max(0, states.length - 1), type: data.type, label, actuator: data.actuator, head, tag, note}
@@ -260,7 +347,7 @@ logFile.onchange = async () => {
 client.on('connect', () => {
   idle('Waiting for simulator')
   client.subscribe(['sim/truth/state', 'sim/truth/event', 'sim/inject/ack',
-    'agro/plan', 'agro/plan/verdict', 'agro/log/decision', 'agro/notify',
+    'agro/forecast', 'agro/plan', 'agro/plan/verdict', 'agro/log/decision', 'agro/notify',
     'agro/zone/+/state', 'agro/agents/+/msg'], { qos: 1 }, error => {
     if (error) idle('Subscription failed')
   })
@@ -271,6 +358,12 @@ client.on('message', (topic, bytes) => {
   try { data = JSON.parse(bytes.toString()) } catch { return }
   if (topic.startsWith('agro/')) {
     if (!Number.isInteger(data?.tick) || data.tick < 0) return
+    if (topic === 'agro/forecast') {
+      rememberForecast(data.tick, data)
+      const shown = selected ?? states.length - 1
+      if (states[shown]) renderWeather(states[shown])
+      return
+    }
     if (topic.startsWith('agro/zone/')) {
       if (!Object.hasOwn(crops, data.zone) || topic !== 'agro/zone/' + data.zone + '/state'
         || !['ok', 'stale', 'faulty'].includes(data.quality)) return

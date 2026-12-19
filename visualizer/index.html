@@ -9,10 +9,19 @@
 <div class="row"><label>Open saved run <input id="log" type="file" accept=".jsonl"></label><a href="/">Reconnect live</a></div>
 <section class="heading"><div><h1 id="tick">Tick —</h1><time id="clock"></time></div>
 <button id="inject" disabled>Inject Z1 valve fault</button></section>
+<section class="weather">
+<div>Air<strong id="temp">—</strong></div>
+<div>Rain now<strong id="rain">—</strong></div>
+<div>Wind<strong id="wind">—</strong></div>
+<div>Humidity<strong id="rh">—</strong></div>
+<div>Forecast 6 h<strong id="fc6">—</strong></div>
+<div>Forecast 24 h<strong id="fc24">—</strong></div>
+<div>Forecast 48 h<strong id="fc48">—</strong></div>
+</section>
 <div class="layout">
 <section class="panel">
 <div class="row"><h2>Soil moisture</h2><select id="zone" aria-label="Chart zone"><option>Z1</option><option>Z2</option><option>Z3</option><option>Z4</option></select></div>
-<div class="legend"><span>● Actual</span><span>● Sensor</span><span>▮ Fault</span><span>◆ Command</span></div>
+<div class="legend"><span>● Actual</span><span>● Sensor</span><span>▮ Fault</span><span>◆ Command</span><span>— Stress</span><span>— Field capacity</span></div>
 <canvas aria-label="Moisture over time, in percent"></canvas>
 <input type="range" min="0" max="0" value="0" id="seek" aria-label="Inspect tick">
 <div class="row"><span id="position">Waiting for history</span><button id="live">Go live</button></div>
