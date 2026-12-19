@@ -7,6 +7,8 @@ header { padding:24px 0; border-bottom:1px solid #d5ded3 }
 #status:before { content:''; display:inline-block; background:#bd7a28; width:9px; height:9px; border-radius:100%; margin-right:8px }
 .live #status:before { background:#25985d }
 .heading { margin:28px 0 16px }
+.inject { display:flex; align-items:stretch; gap:8px }
+#inject-zone { padding:12px 9px; font:600 14px system-ui; border-radius:9px }
 h1,h2 { margin:0; letter-spacing:-.045em }
 h1 { font-size:clamp(30px,5vw,48px) }
 .summary,#zones { display:grid; gap:14px }
@@ -82,6 +84,7 @@ header { padding:14px 0 }
 @media(max-width:750px) {
   .layout { grid-template-columns:1fr }
   #events { height:152px }
+  .heading .inject { flex-wrap:wrap; justify-content:flex-end }
   .heading button { max-width:145px }
   .weather { grid-template-columns:repeat(2,minmax(0,1fr)); padding:12px }
   #zones dl { grid-template-columns:1fr; gap:1px 0 }

@@ -8,7 +8,8 @@
 <header><strong>Smart Agriculture MAS</strong><span id="status">Connecting…</span></header>
 <div class="row"><label>Open saved run <input id="log" type="file" accept=".jsonl"></label><a href="/">Reconnect live</a></div>
 <section class="heading"><div><h1 id="tick">Tick —</h1><time id="clock"></time></div>
-<button id="inject" disabled>Inject Z1 valve fault</button></section>
+<div class="inject"><select id="inject-zone" aria-label="Valve fault zone"><option>Z1</option><option>Z2</option><option>Z3</option><option>Z4</option></select>
+<button id="inject" disabled>Inject valve fault</button></div></section>
 <section class="weather">
 <div>Air<strong id="temp">—</strong></div>
 <div>Rain now<strong id="rain">—</strong></div>

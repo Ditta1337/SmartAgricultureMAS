@@ -110,7 +110,7 @@ Otwórz adres podany przez Vite i uruchom `python simulator/sim.py --seed 1` w t
 środowiskiem Pythona w katalogu projektu. Symulator i agenci używają portu 1883 tego samego
 brokera, z którym strona łączy się przez MQTT po WebSocket na porcie 19001.
 
-- **Inject Z1 valve fault** wyłącza zawór Z1 na 8 kroków. Obserwuj zdarzenia i stan zaworu.
+- **Inject valve fault** wyłącza zawór wybranej strefy (Z1–Z4) na 8 kroków. Obserwuj zdarzenia i stan zaworu.
 - Wykres porównuje wilgotność gleby i pomiar czujnika z `sim/truth/state`.
 - W **Commands** sprawdź uzasadnienie, wynik walidacji i `cmd_id` z `sim/truth/event`.
   Po otwarciu zaworu przejdź o krok dalej. **Water, last tick** pokazuje dawkę z zakończonego kroku.

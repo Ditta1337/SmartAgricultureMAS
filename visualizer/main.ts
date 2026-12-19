@@ -22,6 +22,7 @@ type State = {
 const crops: Record<string, string> = { Z1: 'Corn', Z2: 'Potatoes', Z3: 'Strawberries', Z4: 'Grapes' }
 const element = (id: string) => document.getElementById(id)!
 const button = document.querySelector<HTMLButtonElement>('#inject')!
+const injectZone = document.querySelector<HTMLSelectElement>('#inject-zone')!
 const client = mqtt.connect('ws://127.0.0.1:19001/mqtt')
 let staleTimer: number
 let pending = false
@@ -109,13 +110,13 @@ function render(state: State) {
     element('sensor-' + id).textContent = value + reading.status
     element('agent-' + id).textContent = estimates.get(state.tick + ':' + id) ?? '—'
   }
-  button.disabled = !running || selected !== null || pending || Boolean(state.zones.Z1.valve_fault)
+  button.disabled = !running || selected !== null || pending || Boolean(state.zones[injectZone.value]?.valve_fault)
 }
 
 button.onclick = () => {
   if (!client.connected) return
   button.disabled = pending = true
-  const fault = { type: 'valve_offline', target: 'valve_Z1', duration_ticks: 8 }
+  const fault = { type: 'valve_offline', target: 'valve_' + injectZone.value, duration_ticks: 8 }
   client.publish('sim/inject', JSON.stringify(fault), { qos: 1 })
   window.setTimeout(() => { pending = false }, 3000)
 }
@@ -236,6 +237,7 @@ element('live').onclick = () => {
   display()
 }
 zone.onchange = display
+injectZone.onchange = display
 window.onresize = display
 
 filter.add(new Option('Agent messages', 'agents'))
@@ -391,7 +393,7 @@ client.on('message', (topic, bytes) => {
   }
   if (typeof data?.type !== 'string' && topic !== 'sim/inject/ack') return
   if (topic === 'sim/inject/ack') {
-    if (data.spec?.type === 'valve_offline' && data.spec.target === 'valve_Z1') pending = false
+    if (data.spec?.type === 'valve_offline') pending = false
     return
   }
   ingest(data)
