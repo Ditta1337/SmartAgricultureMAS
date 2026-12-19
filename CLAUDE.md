@@ -113,8 +113,9 @@ before the code.
 processes in `VARIANTS`) into `runs/eval_<variant>_<scenario>_<days>d_seed<N>` and prints the tables.
 `eval/summarize.py runs/*` computes M1 (m³/ha), M2 (% zone-steps in `[theta_stress, theta_fc]`),
 M3 (zone-hours below `theta_stress`) and command/rejected counts from `runs/*/events.jsonl`, and
-prints Markdown tables with mean ± std. dev. per group (directory name up to `_seed<N>`). Phase-2 results (3 seeds, 2 days):
-`eval/results_faza2.md`. M4 is not implemented yet. Final results: mean ± spread over ≥ 5 runs.
+prints Markdown tables with mean ± std. dev. per group (directory name up to `_seed<N>`). Variants: `mas` (variant A via `agents/run_mas.py`), `regulowy` (phase-2 agent), `brak` (no irrigation).
+Phase-2 results (3 seeds, 2 days): `eval/results_faza2.md`. After the phase-3 MQTT eval, save tables to
+`eval/results_faza3.md`. M4 is not implemented yet. Final results: mean ± spread over ≥ 5 runs.
 
 ## Project rules (from README)
 

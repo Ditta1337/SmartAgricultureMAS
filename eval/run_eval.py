@@ -4,7 +4,8 @@ Ponowne uruchomienie z tymi samymi parametrami nadpisuje te katalogi.
 
 Użycie (broker: docker compose up -d; bez innych działających agentów i symulatorów):
   python eval/run_eval.py                                        # wszystko: S1–S5, 14 dni, 5 seedów
-  python eval/run_eval.py --scenarios S1 S2 S3                   # wybrane scenariusze
+  python eval/run_eval.py --variants mas regulowy brak           # wariant A, agent z fazy 2, bez nawadniania
+  python eval/run_eval.py --scenarios S1 S4 S5                   # wybrane scenariusze
   python eval/run_eval.py --variants brak                        # bez brokera
   python eval/run_eval.py --scenarios S4 --seeds 1 2 --days 2    # szybka próba
 """
@@ -26,10 +27,16 @@ SCENARIOS = ["S1", "S2", "S3", "S4", "S5"]
 
 # Wariant -> procesy agentów (każdy kończy się sam po {"event": "stop"}).
 # Pusta lista = punkt odniesienia bez nawadniania, symulator działa wtedy bez brokera.
+# mas = wariant A: run_mas.py startuje 12 procesów i kończy się razem z nimi.
 VARIANTS = {
     "brak": [],
     "regulowy": [["agents/rule_agent.py"]],
+    "mas": [["agents/run_mas.py", "--quiet"]],
 }
+
+# run_mas startuje 12 klientów MQTT; 2 s bywa za mało na spokojną subskrypcję.
+STARTUP_S = {"mas": 3.0}
+STOP_S = {"mas": 20.0}
 
 
 def check_run(run_dir, with_agents):
@@ -63,14 +70,14 @@ def run_one(variant, scenario, seed, days):
             for cmd in VARIANTS[variant]:
                 agents.append(subprocess.Popen([sys.executable, *cmd], cwd=ROOT, stdout=log, stderr=log))
             if agents:
-                time.sleep(2)  # agenci muszą zasubskrybować tematy przed startem symulatora
+                time.sleep(STARTUP_S.get(variant, 2.0))  # agenci muszą zasubskrybować tematy przed startem
             if any(a.poll() is not None for a in agents):
                 return run_dir, "agent zakończył się przed startem, zob. procesy.log"
             if subprocess.run(sim, cwd=ROOT, stdout=log, stderr=log).returncode:
                 return run_dir, "błąd symulatora, zob. procesy.log"
             for a in agents:
                 try:
-                    if a.wait(timeout=10):
+                    if a.wait(timeout=STOP_S.get(variant, 10.0)):
                         return run_dir, "agent zakończył się błędem, zob. procesy.log"
                 except subprocess.TimeoutExpired:
                     return run_dir, "agent nie zakończył się po stop"

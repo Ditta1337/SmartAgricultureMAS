@@ -3,9 +3,10 @@
 W fazie 4 porównujemy dwa warianty MAS na tym samym kontrakcie (`contracts/api.md`).
 Różnica między dwoma wariantami dotyczy tylko `PlannerAgent`: w wariancie A decyzje
 wynikają z reguł (progi, histereza, okno nocne), w B plan proponuje LLM.
-Pozostali agenci działają bez zmian. LLM nie ma dostępu do aktuatorów
-— publikuje wyłącznie na `agro/plan`; komendy do zaworów i pompy wysyłają
-ValveAgent / ResourceAgent dopiero po akceptacji planu.
+Pozostali agenci działają bez zmian. LLM nie ma dostępu do aktuatorów:
+polityka zwraca tylko treść planu, a Planner publikuje ją na `agro/plan`.
+Komendy do zaworów i pompy wysyłają ValveAgent / ResourceAgent dopiero
+po akceptacji planu.
 
 ## Co LLM proponuje
 
@@ -39,10 +40,11 @@ Plan z LLM (tak samo jak plan z reguł) trafia do SafetyAgent. Agent sprawdza pl
 **przed** jakąkolwiek komendą do aktuatorów:
 
 - schemat planu (`plan_id`, `variant`, `created`, `items`) i w B niepuste `rationale`;
-- strefy `Z1`…`Z4`, `duration_min` w zakresie 1…120, poprawny `start`;
-- plan nie jest przeterminowany;
-- najwyżej 2 otwarte zawory naraz;
-- dość wody, sprawna pompa i zawory;
+- strefy `Z1`…`Z4`, całkowite `duration_min` w zakresie 1…120, poprawny `start`
+  (nie w przeszłości, najwyżej `safety.horizon_h` = 24 h naprzód), bez powtórzonej strefy;
+- plan nie jest przeterminowany (`safety.max_plan_age_ticks`, domyślnie 4 kroki);
+- najwyżej 2 otwarte zawory naraz, z uwzględnieniem dawek z wcześniej przyjętych planów;
+- dość wody na czas pracy pompy, zbiornik powyżej `resource.min_tank_pct`, sprawna pompa i zawory;
 - brak dawki w oknie `no_irrigation`.
 
 Werdykt idzie na `agro/plan/verdict` (`accept` albo `refuse` z listą `reasons`).

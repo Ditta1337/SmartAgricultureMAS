@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
 
-from run_eval import check_run  # noqa: E402
+from run_eval import VARIANTS, check_run  # noqa: E402
 from summarize import metrics, report  # noqa: E402
 
 
@@ -52,6 +52,11 @@ class TestEval(unittest.TestCase):
         out = report(dirs)
         self.assertIn("| a_S1 | 2 | 2.00 ± 1.41 |", out)
         self.assertIn("| a_S4 | 1 | 50.00 |", out)
+
+    def test_variants_include_mas_and_baselines(self):
+        self.assertEqual(VARIANTS["mas"], [["agents/run_mas.py", "--quiet"]])
+        self.assertEqual(VARIANTS["regulowy"], [["agents/rule_agent.py"]])
+        self.assertEqual(VARIANTS["brak"], [])
 
     def test_check_run(self):
         ok = self.run_dir("ok", START, command(None), END)

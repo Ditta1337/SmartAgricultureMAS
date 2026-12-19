@@ -118,7 +118,7 @@ wybierany kluczem `planner.policy`. Faza 4 dopisuje `policies/llm.py` i wpis w `
 ## Gdzie wariant A radzi sobie źle (kandydaci na hipotezy fazy 4)
 
 Orientacyjnie, harness offline (`tests/mas_harness.py`) na symulatorze z fazy 3, 14 dni, seedy 1–5,
-średnia ± odch. std. (pełna ewaluacja przez MQTT: `eval/`):
+średnia ± odch. std. (ewaluacja przez MQTT jedną komendą: `python eval/run_eval.py --variants mas regulowy brak`):
 
 | Scenariusz | MAS: M3 stres [strefo-h] | MAS: M1 [m³/ha] | agent z fazy 2: M3 | agent z fazy 2: M1 |
 | --- | --- | --- | --- | --- |
