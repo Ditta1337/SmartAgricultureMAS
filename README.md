@@ -229,8 +229,7 @@ nawadniania) i `regulowy` (agent z fazy 2); nowe dopisuje się w `VARIANTS` w `e
   Faza 2: zaproponowanie reguł agenta nawadniania. Faza 3: generowanie kodu agentów (`agents/`), Kod, wyniki i dokumentację przejrzałem i sprawdziłem na przebiegach.
 - Michał Dydek (ewaluacja) — Claude Code (Claude Opus 5.5). Generowanie kodu skryptów ewaluacji (`run_eval.py`, `summarize.py`) i testów.
 - Maciej Brzeżawski (symulator) — Cursor (agent AI, Claude Opus 5.5). Generowanie kodu symulatora i testów, uproszczenie wzoru ET₀, walidacja komend, tryb synchroniczny i dokumentacja symulatora. Kod przejrzany, uruchomiony i przetestowany przez autora.
-
-
+- Iwo Szczepaniak (kontrakt, `docs/llm.md`, kadencja i reguły walidatora) — Cursor. Faza 2: wstępny szkic `docs/llm.md` na podstawie slajdów i kontraktu. Faza 3: porównanie wymagań z kodem wariantu A, poprawki `docs/llm.md` (format planu, reguły SafetyAgent, ta sama kadencja wywołania LLM co w wariancie A) oraz testy zmiany `planner.decision_every_ticks`. Wygenerowane fragmenty sprawdziłem względem kontraktu, konfiguracji i testów.
 
 ## Wkład indywidualny
 
@@ -241,3 +240,4 @@ nawadniania) i `regulowy` (agent z fazy 2); nowe dopisuje się w `VARIANTS` w `e
 | Michał Dydek | ewaluacja: metryki M1–M3 i powody odrzuceń z logu prawdy, uruchamianie całej ewaluacji jedną komendą (warianty × scenariusze × seedy), punkt odniesienia bez nawadniania, wyniki fazy 2 | `eval/`, `tests/test_eval.py`; commit `a6cc208` (faza 2) i ewaluacja fazy 3 |
 | Artur Dwornik | wariant A: agenci z fazy 1 jako osobne procesy, protokół i koordynacja, SafetyAgent, moduł decyzyjny `policy: rules`, kadencja w konfiguracji | `agents/`, `tests/test_mas.py`, `tests/mas_harness.py`, `docs/mas.md`, `contracts/api.md` (protokół agentów), `CHANGELOG.md` |
 | Maciej Mężyk | wizualizator MQTT, wykres i historia, wstrzykiwanie awarii Z1, widok decyzji agentów i dawek wody | `visualizer/`, commit `0fa7f05` i zmiany w `visualizer/` w fazie 3 |
+| Iwo Szczepaniak | `docs/llm.md` jako specyfikacja fazy 4: reguły SafetyAgent zgodne z kodem, ta sama kadencja wywołania LLM co w wariancie A; testy kadencji z konfiguracji | `docs/llm.md`, `tests/test_mas.py` |

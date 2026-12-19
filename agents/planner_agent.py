@@ -28,6 +28,8 @@ class PlannerAgent(Agent):
                               f"{PREFIX}/resource/water", f"{PREFIX}/device/pump/P1/state",
                               f"{PREFIX}/device/valve/+/state", inbox("planner"), f"{PREFIX}/plan/verdict"]
         self.cadence = int(self.p["decision_every_ticks"])
+        if self.cadence < 1:
+            raise ValueError(f"planner.decision_every_ticks musi być >= 1, jest {self.cadence}")
         dose = self.p.get("dose_min") or self.cadence * self.minutes
         self.dose_min = int(min(120, max(1, dose)))
 

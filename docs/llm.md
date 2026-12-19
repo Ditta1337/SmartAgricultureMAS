@@ -16,38 +16,39 @@ w formacie tematu `agro/plan`, na przykład:
 
 ```json
 {
-  "plan_id": "p-120",
+  "plan_id": "p-B-120-1",
   "variant": "B",
-  "created": "2026-07-05T22:00:00",
+  "created": "2027-07-02T06:00:00",
   "items": [
-    { "zone": "Z3", "start": "2026-07-05T22:00:00", "duration_min": 25 }
+    { "zone": "Z3", "start": "2027-07-02T06:00:00", "duration_min": 25 }
   ],
-  "rationale": "Z3 poniżej progu; nawadnianie nocą ze względu na wiatr w dzień",
-  "tick": 120,
-  "sim_time": "2026-07-05T22:00:00"
+  "rationale": "Z3 poniżej progu; nawadnianie nocą ze względu na wiatr w dzień"
 }
 ```
 
 `items` to lista dawek: strefa `Z1`…`Z4`, czas startu oraz `duration_min`
 w zakresie 1…120. Pole `rationale` jest wymagane w B (w przeciwieństwie do A).
-LLM jest wywoływany co tick (15 min). Temperaturę modelu ustawiamy na 0;
-odpowiedzi są cache’owane po hashu snapshotu, żeby przy tym samym stanie
-uniknąć powtórnych wywołań i poprawić powtarzalność przebiegów.
+Temperaturę modelu ustawiamy na 0; odpowiedzi są cache’owane po hashu snapshotu,
+żeby przy tym samym stanie uniknąć powtórnych wywołań i poprawić powtarzalność
+przebiegów. Planner woła politykę co `planner.decision_every_ticks`
+kroków z `agents/config.json` (domyślnie 4 = 1 h).
 
 ## Walidacja
 
-Plan z LLM (tak samo jak plan z reguł) trafia do SafetyAgent. Agent sprawdza
-zgodność ze schematem JSON, poprawność stref i czasów, zakres `duration_min`
-(1…120), limit najwyżej 2 otwartych zaworów naraz oraz limit wody. Werdykt
-publikowany jest na `agro/plan/verdict` (`accept` albo `refuse` z listą `reasons`).
+Plan z LLM (tak samo jak plan z reguł) trafia do SafetyAgent. Agent sprawdza plan
+**przed** jakąkolwiek komendą do aktuatorów:
 
-Po akceptacji ValveAgent / ResourceAgent wysyłają komendy na
-`agro/actuators/<id>/set` (każda z niepustym `reason`). Symulator i tak waliduje
-każdą komendę samodzielnie — to ostatnia linia obrony przed błędnymi decyzjami
-LLM lub agentów. Przy odrzuceniu ack ma `accepted: false` i kod z listy w
-`contracts/api.md` (np. `invalid_json`, `duration_out_of_range`, `pump_off`,
-`daily_limit_reached`, `device_fault`). Odrzucenia są logowane i wykorzystywane
-w metrykach ewaluacji.
+- schemat planu (`plan_id`, `variant`, `created`, `items`) i w B niepuste `rationale`;
+- strefy `Z1`…`Z4`, `duration_min` w zakresie 1…120, poprawny `start`;
+- plan nie jest przeterminowany;
+- najwyżej 2 otwarte zawory naraz;
+- dość wody, sprawna pompa i zawory;
+- brak dawki w oknie `no_irrigation`.
+
+Werdykt idzie na `agro/plan/verdict` (`accept` albo `refuse` z listą `reasons`).
+Po akceptacji ValveAgent / ResourceAgent wysyłają komendy z niepustym `reason`.
+Symulator i tak waliduje każdą komendę — to ostatnia linia obrony. Odrzucenia
+są logowane i wykorzystywane w metrykach ewaluacji.
 
 ## Awaria LLM i fallback
 

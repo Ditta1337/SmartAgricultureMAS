@@ -74,6 +74,26 @@ class TestProtocolS1(unittest.TestCase):
             self.assertGreater(in_band(self.log, z), 0.95, z)
 
 
+class TestDecisionCadenceConfig(unittest.TestCase):
+    def test_cadence_from_config(self):
+        _, bus = simulate(seed=1, ticks=TPD, agent_cfg={"planner": {"decision_every_ticks": 1}})
+        decisions = [p["tick"] for t, p in bus.messages if t == "agro/log/decision"]
+        self.assertEqual(decisions, list(range(TPD)))
+
+    def test_cadence_eight_ticks(self):
+        _, bus = simulate(seed=1, ticks=TPD, agent_cfg={"planner": {"decision_every_ticks": 8}})
+        decisions = [p["tick"] for t, p in bus.messages if t == "agro/log/decision"]
+        self.assertTrue(decisions)
+        self.assertTrue(all(t % 8 == 0 for t in decisions))
+        self.assertEqual(decisions, list(range(0, TPD, 8)))
+
+    def test_invalid_cadence_rejected(self):
+        from planner_agent import PlannerAgent
+        cfg = load_config(overrides={"planner": {"decision_every_ticks": 0}})
+        with self.assertRaises(ValueError):
+            PlannerAgent(cfg, log=lambda m: None)
+
+
 class TestScenarios(unittest.TestCase):
     def test_s4_window_limit_and_pump_fault(self):
         log, bus = simulate(SCEN / "S4.json", ticks=10 * TPD, seed=1)

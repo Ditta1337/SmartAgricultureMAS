@@ -93,7 +93,7 @@ before the code.
   hooks `reset/on_clock/on_message/on_stop`, `send(performative, to, type, content, conversation_id)`.
   paho is used only in `common.run()`, so agents are testable without a broker.
 - Decision cycle: `PlannerAgent` every `planner.decision_every_ticks` (default 4 = 1 h, must stay the
-  same in phase 4) calls `policy.decide(beliefs)` (`agents/policies/`, chosen by `planner.policy`;
+  same in phase 4; see `docs/mas.md`) calls `policy.decide(beliefs)` (`agents/policies/`, chosen by `planner.policy`;
   phase 4 adds `llm`) → Resource negotiates water → Safety validates (`safety_agent.validate_plan`,
   pure) → ValveAgents execute. Nothing reaches actuators without Safety `accept`; only `resource`
   and `valve_<z>` publish on `agro/actuators/#`.
