@@ -35,7 +35,7 @@ li { padding:10px 0; border-top:1px solid #d5ded3 }
   .summary { grid-template-columns:1fr 1fr 1.4fr }
   time { text-align:right; max-width:140px }
 }
-.layout { display:grid; grid-template-columns:1.75fr 1fr; gap:16px }
+.layout { display:grid; grid-template-columns:1.25fr 1fr; gap:16px }
 .panel { background:white; border:1px solid #dce3da; border-radius:16px; padding:18px; min-width:0 }
 .row,.legend { display:flex; align-items:center; justify-content:space-between; gap:8px }
 h2 { font-size:20px }
@@ -43,15 +43,26 @@ h2 { font-size:20px }
 .legend span:first-child { color:#11785d }
 .legend span:nth-child(2) { color:#5675be }
 .legend span:nth-child(3), .fault { color:#bc4819 }
-canvas { display:block; width:100%; height:174px; cursor:crosshair }
+canvas { display:block; width:100%; height:196px; cursor:crosshair }
 #seek { width:100%; accent-color:#16604a; margin:5px 0; cursor:pointer }
 select,#live { border:1px solid #c8d6ce; border-radius:7px; background:#f7faf6; padding:6px 9px; color:#204237 }
 #position { font-size:13px }
-#events { height:266px; overflow:auto; margin:10px 0 0 }
+#events { height:288px; overflow:auto; margin:10px 0 0 }
 #events li { padding:0 }
 #events button { width:100%; text-align:left; background:none; color:inherit; font-size:13px; padding:9px 5px; font-weight:500; overflow-wrap:anywhere }
 #events button:hover, #events .active { background:#e8f3e7 }
-#events b { display:block; font-size:12px; margin-bottom:3px }
+#events small { display:block; font-size:11px; color:#7b8d85 }
+#events small.fault { color:#bc4819 }
+#events b { margin-right:7px; color:#19392f }
+#events div:empty { display:none }
+.tag { display:inline-block; font-size:11px; font-weight:600; padding:1px 8px; border-radius:99px; background:#e9eee8; color:#3d564b }
+.tag:empty { display:none }
+.good { background:#dff3e2; color:#17683f }
+.bad { background:#fde3d6; color:#a03c18 }
+dl { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; margin:10px 0 0; padding-top:9px; border-top:1px solid #dde5dd; font-size:13px }
+dt { color:#7b8d85; white-space:nowrap }
+dd { margin:0; text-align:right; color:#23493c; white-space:nowrap }
+article strong small { font-size:12px; font-weight:500; letter-spacing:0; color:#7b8d85 }
 .summary { margin:14px 0 }
 article { padding:14px 18px }
 article strong { margin-top:5px; font-size:29px }

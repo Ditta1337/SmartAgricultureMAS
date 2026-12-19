@@ -112,10 +112,15 @@ brokera, z którym strona łączy się przez MQTT po WebSocket na porcie 19001.
 
 - **Inject Z1 valve fault** wyłącza zawór Z1 na 8 kroków. Obserwuj zdarzenia i stan zaworu.
 - Wykres porównuje wilgotność gleby i pomiar czujnika z `sim/truth/state`.
-Lista zdarzeń pokazuje m.in. komendy i wynik ich walidacji z `sim/truth/event`.
+- W **Commands** sprawdź uzasadnienie, wynik walidacji i `cmd_id` z `sim/truth/event`.
+  Po otwarciu zaworu przejdź o krok dalej. **Water, last tick** pokazuje dawkę z zakończonego kroku.
+- **Agent messages** pokazuje wiadomości agentów na żywo. Porównaj `plan_id` planu i werdyktu.
+  Karta strefy pokazuje wynik SensorAgent tylko dla wybranego kroku. Agent z fazy 2 nie publikuje tych danych.
+- **All events** pokazuje też zmiany zakłóceń i fałszywą prognozę dodaną podczas symulacji.
+  Wpis `run_end` podaje zużycie wody po ostatnim kroku.
 - Kliknij zdarzenie lub przesuń suwak, żeby sprawdzić stan w danym kroku. **Go live** wraca do bieżącego kroku.
 - Historia na żywo obejmuje dane odebrane od otwarcia strony. **Open saved run** wczytuje
-lokalnie `runs/<run_id>/events.jsonl` i odłącza MQTT. **Reconnect live** otwiera ponownie widok na żywo.
+lokalnie `runs/<run_id>/events.jsonl` i odłącza MQTT. Log symulatora pomija wiadomości agentów. **Reconnect live** otwiera ponownie widok na żywo.
 
 
 
@@ -219,7 +224,7 @@ nawadniania) i `regulowy` (agent z fazy 2); nowe dopisuje się w `VARIANTS` w `e
 
 ## Wykorzystanie AI
 
-- Maciej Mężyk (wizualizator) — OpenAI Codex (m.in. Astra 6.2). Analiza wymagań, generowanie kodu interfejsu, konfiguracja WebSocket i testy integracji MQTT.
+- Maciej Mężyk (wizualizator) — OpenAI Codex (Astra), w fazie 3 także Claude Code. Faza 2: generowanie kodu strony i połączenia z MQTT. Faza 3: generowanie kodu widoku decyzji agentów (`visualizer/`). Kod przejrzałem i sprawdziłem na przebiegach z agentami.
 - Artur Dwornik (agent regułowy w fazie 2, wariant A w fazie 3) — Claude Code (Claude Opus 5.5).
   Faza 2: zaproponowanie reguł agenta nawadniania. Faza 3: generowanie kodu agentów (`agents/`), Kod, wyniki i dokumentację przejrzałem i sprawdziłem na przebiegach.
 - Michał Dydek (ewaluacja) — Claude Code (Claude Opus 5.5). Generowanie kodu skryptów ewaluacji (`run_eval.py`, `summarize.py`) i testów.
@@ -235,5 +240,4 @@ nawadniania) i `regulowy` (agent z fazy 2); nowe dopisuje się w `VARIANTS` w `e
 | Maciej Brzeżawski | symulator pola: model wody i pogody, zakłócenia i awarie (konfiguracja i na żywo), walidacja komend, log prawdy, tryb synchroniczny; kontrakt po stronie symulatora | `simulator/`, `tests/test_simulator.py`, `docs/simulator.md`, `CHANGELOG.md`; commit `3e03ab9` (faza 2) i poprawki fazy 3 |
 | Michał Dydek | ewaluacja: metryki M1–M3 i powody odrzuceń z logu prawdy, uruchamianie całej ewaluacji jedną komendą (warianty × scenariusze × seedy), punkt odniesienia bez nawadniania, wyniki fazy 2 | `eval/`, `tests/test_eval.py`; commit `a6cc208` (faza 2) i ewaluacja fazy 3 |
 | Artur Dwornik | wariant A: agenci z fazy 1 jako osobne procesy, protokół i koordynacja, SafetyAgent, moduł decyzyjny `policy: rules`, kadencja w konfiguracji | `agents/`, `tests/test_mas.py`, `tests/mas_harness.py`, `docs/mas.md`, `contracts/api.md` (protokół agentów), `CHANGELOG.md` |
-
-
+| Maciej Mężyk | wizualizator MQTT, wykres i historia, wstrzykiwanie awarii Z1, widok decyzji agentów i dawek wody | `visualizer/`, commit `0fa7f05` i zmiany w `visualizer/` w fazie 3 |
