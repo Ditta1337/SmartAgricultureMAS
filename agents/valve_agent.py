@@ -131,13 +131,14 @@ class ValveAgent(Agent):
                 self.job = None
             return
         reason = ack.get("reason")
-        if reason in RETRY_REASONS and job["retries"] < self.cfg["valve"]["max_retries"] and self.job is job:
+        code = str(reason or "").split(":")[0]   # od kontraktu v3 symulatora: "kod:pole=wartość (podpowiedź)"
+        if code in RETRY_REASONS and job["retries"] < self.cfg["valve"]["max_retries"] and self.job is job:
             job["retries"] += 1
             job["sent"] = False
             self.say(f"odrzucone ({reason}), ponowię w następnym kroku ({job['retries']}/"
                      f"{self.cfg['valve']['max_retries']})")
             return
-        if reason == "device_fault":
+        if code == "device_fault":
             self.fault = "offline"
         self.say(f"dawka {job['plan_id']} nie wykonana: {reason}")
         self.send("failure", job["to"], "irrigate", {**reply, "reason": reason}, job["conv"])

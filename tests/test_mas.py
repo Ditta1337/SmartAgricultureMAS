@@ -224,6 +224,12 @@ class TestValveRejections(unittest.TestCase):
             sent += len(cmds)
         self.assertEqual(sent, 1 + self.v.cfg["valve"]["max_retries"])
 
+    def test_stale_command_with_hint_is_retried(self):
+        out = self.ack(self.cmd, False, "stale_command:tick=7 (now 12, max age 4)")
+        self.assertFalse([p for t, p, _ in out if p.get("performative") == "failure"])
+        out = self.v.handle("agro/clock", {"tick": 12, "sim_time": "2027-07-01T03:00:00"})
+        self.assertTrue([p for t, p, _ in out if t.endswith("/set")])
+
     def test_retry_shortened_to_approved_slot(self):
         self.ack(self.cmd, False, "pump_off")
         out = self.v.handle("agro/clock", {"tick": 12, "sim_time": "2027-07-01T03:00:00"})

@@ -171,7 +171,7 @@ class ResourceAgent(Agent):
             self.pump["on"] = value
             return
         reason = ack.get("reason")
-        if value and reason in BACKOFF_REASONS:
+        if value and str(reason or "").split(":")[0] in BACKOFF_REASONS:
             self.backoff_until = (self.tick or 0) + self.p["pump_backoff_ticks"]
             self.backoff_reason = reason
             self.notify("warning", f"symulator odrzucił włączenie pompy: {reason}; "
