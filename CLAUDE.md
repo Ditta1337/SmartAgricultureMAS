@@ -90,9 +90,11 @@ Run: `python agents/rule_agent.py` (before `sim.py`; exits on `agro/control` sto
 
 ### Evaluation (`eval/`)
 
+`eval/run_eval.py` runs variants × scenarios × seeds (agents + `sim.py --sync`; variant → agent
+processes in `VARIANTS`) into `runs/eval_<variant>_<scenario>_<days>d_seed<N>` and prints the tables.
 `eval/summarize.py runs/*` computes M1 (m³/ha), M2 (% zone-steps in `[theta_stress, theta_fc]`),
 M3 (zone-hours below `theta_stress`) and command/rejected counts from `runs/*/events.jsonl`, and
-prints a Markdown table with mean ± std. dev. Phase-2 results (3 seeds, 2 days):
+prints Markdown tables with mean ± std. dev. per group (directory name up to `_seed<N>`). Phase-2 results (3 seeds, 2 days):
 `eval/results_faza2.md`. M4 is not implemented yet. Final results: mean ± spread over ≥ 5 runs.
 
 ## Project rules (from README)

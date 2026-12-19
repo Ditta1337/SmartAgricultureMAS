@@ -22,6 +22,7 @@ visualizer/                 wizualizator MQTT (TypeScript, Vite)
 tests/                      testy symulatora (bez brokera)
 docs/simulator.md           model, konfiguracja zakłóceń, format logu prawdy
 agents/                     agenci
+eval/run_eval.py            cała ewaluacja jedną komendą (warianty × scenariusze × seedy)
 eval/summarize.py           metryki z wielu przebiegów
 runs/                       wyniki przebiegów (nie commitujemy)
 ```
@@ -157,6 +158,21 @@ python -m unittest discover tests        # testy modelu, walidacji, awarii i pow
 
 
 
+### Ewaluacja
+
+```bash
+docker compose up -d
+python eval/run_eval.py                                      # wszystkie scenariusze (S1–S5) × 5 seedów × 14 dni
+python eval/run_eval.py --scenarios S1 S2 S3                 # tylko wybrane scenariusze
+python eval/run_eval.py --scenarios S4 --seeds 1 2 --days 2  # szybka próba
+python eval/summarize.py runs/eval_*                         # same tabele z istniejących logów
+```
+
+Skrypt sam uruchamia agentów i symulator (`--sync`) i wypisuje tabele w Markdown: średnia ± odch. std.
+dla każdego wariantu i scenariusza oraz pojedyncze przebiegi. W tym czasie nie uruchamiaj innych
+agentów ani symulatorów — korzystają z tego samego brokera. Warianty: `brak` (punkt odniesienia bez
+nawadniania) i `regulowy` (agent z fazy 2); nowe dopisuje się w `VARIANTS` w `eval/run_eval.py`.
+
 ## Zasady, których się trzymamy przez cały projekt
 
 1. **Rozproszenie:** każdy agent to osobny proces; komunikacja tylko przez broker.
@@ -177,7 +193,7 @@ python -m unittest discover tests        # testy modelu, walidacji, awarii i pow
 
 - Maciej Mężyk (wizualizator) — OpenAI Codex (m.in. Astra 6.2). Analiza wymagań, generowanie kodu interfejsu, konfiguracja WebSocket i testy integracji MQTT.
 - Artur Dwornik (agent regułowy) — Claude Code (Claude Opus 5.5). Zaproponowanie reguł agenta nawadniania.
-- Michał Dydek (ewaluacja) — Claude Code (Claude Opus 5.5). Pomoc przy skrypcie do liczenia metryk i podsumowaniu wyników przebiegów.
+- Michał Dydek (ewaluacja) — Claude Code (Claude Opus 5.5). Generowanie kodu skryptów ewaluacji (`run_eval.py`, `summarize.py`) i testów.
 - Maciej Brzeżawski (symulator) — Cursor (agent AI, Claude Opus 5.5). Generowanie kodu symulatora i testów, uproszczenie wzoru ET₀, walidacja komend, tryb synchroniczny i dokumentacja symulatora. Kod przejrzany, uruchomiony i przetestowany przez autora.
 
 
@@ -188,5 +204,6 @@ python -m unittest discover tests        # testy modelu, walidacji, awarii i pow
 | Osoba             | Za co odpowiadała                                                                                                                                                   | Najważniejsze pliki / commity                                                                                             |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | Maciej Brzeżawski | symulator pola: model wody i pogody, zakłócenia i awarie (konfiguracja i na żywo), walidacja komend, log prawdy, tryb synchroniczny; kontrakt po stronie symulatora | `simulator/`, `tests/test_simulator.py`, `docs/simulator.md`, `CHANGELOG.md`; commit `3e03ab9` (faza 2) i poprawki fazy 3 |
+| Michał Dydek | ewaluacja: metryki M1–M3 i powody odrzuceń z logu prawdy, uruchamianie całej ewaluacji jedną komendą (warianty × scenariusze × seedy), punkt odniesienia bez nawadniania, wyniki fazy 2 | `eval/`, `tests/test_eval.py`; commit `a6cc208` (faza 2) i ewaluacja fazy 3 |
 
 
