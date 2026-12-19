@@ -10,12 +10,12 @@ header { padding:24px 0; border-bottom:1px solid #d5ded3 }
 h1,h2 { margin:0; letter-spacing:-.045em }
 h1 { font-size:clamp(30px,5vw,48px) }
 .summary,#zones { display:grid; gap:14px }
-.summary { background:#163f34; color:#c8dfd3; border-radius:16px; padding:24px; grid-template-columns: 2fr 1fr 1.5fr; font-size:14px }
+.summary { background:#163f34; color:#c8dfd3; border-radius:16px; padding:24px; grid-template-columns: minmax(0,2fr) minmax(0,1fr) minmax(0,1.5fr); font-size:14px }
 .summary strong { display:block; font-size:26px; color:white; margin-top:5px }
 meter { width:80%; height:12px }
 meter::-webkit-meter-optimum-value { background:#b9e68c }
-#zones { grid-template-columns:repeat(4,1fr); margin-top:16px }
-article { background:white; border:1px solid #dce3da; padding:20px; border-radius:16px }
+#zones { grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:16px }
+article { background:white; border:1px solid #dce3da; padding:20px; border-radius:16px; min-width:0 }
 article b { color:#23493c; margin-right:6px }
 article strong { display:block; font-size:clamp(26px,3vw,40px); letter-spacing:-.04em; margin-top:20px; color:#15392e }
 footer { margin-top:20px; padding-top:14px; border-top:1px solid #dde5dd }
@@ -29,10 +29,10 @@ ol { padding:0; list-style:none }
 ol:empty:after { content:'Waiting for a command or fault…'; color:#64776e }
 li { padding:10px 0; border-top:1px solid #d5ded3 }
 @media(max-width:750px) {
-  #zones { grid-template-columns:repeat(2,1fr) }
+  #zones { grid-template-columns:repeat(2,minmax(0,1fr)) }
   article,.summary { padding:12px }
   .summary strong { font-size:18px }
-  .summary { grid-template-columns:1fr 1fr 1.4fr }
+  .summary { grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr) }
   time { text-align:right; max-width:140px }
 }
 .layout { display:grid; grid-template-columns:1.25fr 1fr; gap:16px }
@@ -59,17 +59,26 @@ select,#live { border:1px solid #c8d6ce; border-radius:7px; background:#f7faf6; 
 .tag:empty { display:none }
 .good { background:#dff3e2; color:#17683f }
 .bad { background:#fde3d6; color:#a03c18 }
-dl { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; margin:10px 0 0; padding-top:9px; border-top:1px solid #dde5dd; font-size:13px }
+dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 10px; margin:10px 0 0; padding-top:9px; border-top:1px solid #dde5dd; font-size:13px }
 dt { color:#7b8d85; white-space:nowrap }
-dd { margin:0; text-align:right; color:#23493c; white-space:nowrap }
+dd { margin:0; text-align:right; color:#23493c; min-width:0; overflow-wrap:anywhere; line-height:1.25 }
+[id^="sensor-"], [id^="agent-"] { min-height:2.5em }
 article strong small { font-size:12px; font-weight:500; letter-spacing:0; color:#7b8d85 }
 .summary { margin:14px 0 }
 article { padding:14px 18px }
-article strong { margin-top:5px; font-size:29px }
+article strong { margin-top:5px; font-size:29px; white-space:nowrap }
 footer { margin-top:10px; padding-top:9px }
 header { padding:14px 0 }
 .heading { margin:14px 0 }
-@media(max-width:750px) { .layout { grid-template-columns:1fr } #events { height:152px } .heading button { max-width:145px } }
+@media(max-width:750px) {
+  .layout { grid-template-columns:1fr }
+  #events { height:152px }
+  .heading button { max-width:145px }
+  #zones dl { grid-template-columns:1fr; gap:1px 0 }
+  #zones dt { margin-top:7px }
+  #zones dd { text-align:left }
+  [id^="sensor-"], [id^="agent-"] { min-height:1.25em }
+}
 header + .row { font-size:13px; margin-top:10px }
 #log { max-width:180px }
 a { color:#11785d }
