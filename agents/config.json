@@ -1,0 +1,70 @@
+{
+  "variant": "A",
+  "minutes_per_tick": 15,
+
+  "planner": {
+    "policy": "rules",
+    "decision_every_ticks": 4,
+    "dose_min": null,
+    "max_open_valves": 2,
+    "reply_timeout_ticks": 2,
+    "max_state_age_ticks": 8
+  },
+
+  "rules": {
+    "night_from_h": 22,
+    "night_to_h": 6,
+    "night_boost_pp": 1.5,
+    "critical_margin_pp": 1.0,
+    "rain_skip_mm": 5.0,
+    "rain_skip_prob": 0.7,
+    "wind_max_sprinkler_m_s": 6.0
+  },
+
+  "sensor": {
+    "filter_window_ticks": 4,
+    "max_age_ticks": 8,
+    "gain": 0.3,
+    "stuck_samples": 6,
+    "drift_min_ticks": 96,
+    "drift_t_stat": 4.0,
+    "drift_min_pp_day": 0.5
+  },
+
+  "safety": {
+    "max_open_valves": 2,
+    "max_plan_age_ticks": 4,
+    "horizon_h": 24
+  },
+
+  "resource": {
+    "min_tank_pct": 5.0,
+    "pump_backoff_ticks": 4,
+    "ration_factor": 2.0
+  },
+
+  "valve": {
+    "max_retries": 2
+  },
+
+  "infrastructure": {
+    "pump_flow_m3_h": 6.0
+  },
+
+  "et0": {"a": 0.6, "b": 0.03, "c": 0.05},
+
+  "zones": {
+    "Z1": {"crop": "kukurydza", "irrigation": "sprinkler", "area_m2": 5000, "zr_m": 0.5, "kc": 1.15,
+           "runoff": 0.0, "drain_k": 0.05, "theta_wp": 12.0, "theta_stress": 20.0, "theta_fc": 32.0,
+           "theta_sat": 45.0, "start": 23.0, "stop": 30.0, "priority": 1.0},
+    "Z2": {"crop": "ziemniaki", "irrigation": "sprinkler", "area_m2": 5000, "zr_m": 0.4, "kc": 1.1,
+           "runoff": 0.0, "drain_k": 0.05, "theta_wp": 12.0, "theta_stress": 21.0, "theta_fc": 32.0,
+           "theta_sat": 45.0, "start": 24.0, "stop": 30.0, "priority": 1.1},
+    "Z3": {"crop": "truskawki", "irrigation": "drip", "area_m2": 5000, "zr_m": 0.3, "kc": 0.9,
+           "runoff": 0.0, "drain_k": 0.15, "theta_wp": 6.0, "theta_stress": 11.0, "theta_fc": 18.0,
+           "theta_sat": 38.0, "start": 14.0, "stop": 16.0, "priority": 1.2},
+    "Z4": {"crop": "winorośl", "irrigation": "drip", "area_m2": 5000, "zr_m": 0.6, "kc": 0.8,
+           "runoff": 0.25, "drain_k": 0.05, "theta_wp": 10.0, "theta_stress": 17.0, "theta_fc": 28.0,
+           "theta_sat": 42.0, "start": 20.0, "stop": 26.0, "priority": 0.8}
+  }
+}

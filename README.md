@@ -8,7 +8,7 @@ osobne procesy + logi do ewaluacji.
 
 ```
 docker-compose.yml          broker MQTT (Mosquitto)
-contracts/api.md            kontrakt API: tematy MQTT i formaty JSON ([F2] = działa w fazie 2)
+contracts/api.md            kontrakt API: tematy MQTT, formaty JSON i protokół agentów ([F2], [F3])
 CHANGELOG.md                zmiany kontraktu od tagu faza-1
 simulator/sim.py            symulator: MQTT, walidacja komend, log prawdziwego stanu
 simulator/world.py          model świata: bilans wody stref, pompa, zbiornik, zawory, czujniki, awarie
@@ -19,9 +19,11 @@ simulator/scenarios/        scenariusze S1–S5 z fazy 1
 simulator/inject.py         awarie i zmiana zakłóceń na żywo
 simulator/probe.py          sonda walidacji komend (poprawne i błędne komendy -> ack)
 visualizer/                 wizualizator MQTT (TypeScript, Vite)
-tests/                      testy symulatora (bez brokera)
+tests/                      testy symulatora i agentów (bez brokera)
 docs/simulator.md           model, konfiguracja zakłóceń, format logu prawdy
-agents/                     agenci
+agents/                     wariant A: agenci (osobne procesy), config.json, policies/, run_mas.py
+agents/rule_agent.py        prosty agent z fazy 2 (punkt odniesienia)
+docs/mas.md                 wariant A: agenci, protokół, koordynacja, reguły, odstępstwa od fazy 1
 eval/run_eval.py            cała ewaluacja jedną komendą (warianty × scenariusze × seedy)
 eval/summarize.py           metryki z wielu przebiegów
 runs/                       wyniki przebiegów (nie commitujemy)
@@ -43,6 +45,30 @@ python simulator/sim.py --seed 1                      # scenariusz S1, 14 dni, 0
 
 Wynik przebiegu: `runs/<scenariusz>_seed<N>_<data>/events.jsonl` (log prawdziwego stanu)
 i `config.json` (pełna konfiguracja przebiegu). Własna nazwa: `--run-id seed1`.
+
+### Wariant A — klasyczny MAS (faza 3)
+
+12 agentów, każdy jako osobny proces z własnym klientem MQTT: SensorAgent ×4, PlannerAgent,
+SafetyAgent, ResourceAgent, ValveAgent ×4, LoggerAgent. Opis ról, protokołu i koordynacji:
+[`docs/mas.md`](docs/mas.md). Od zera (broker z `docker compose up -d`, aktywne `.venv`):
+
+```bash
+python agents/run_mas.py --sim -- --config simulator/scenarios/S4.json --seed 1 --days 3 --tick-real-seconds 0.1
+```
+
+`run_mas.py` uruchamia agentów, po 2 s symulator z argumentami podanymi po `--` i kończy się
+razem z przebiegiem. Na starcie wypisuje PID każdego agenta. `--quiet` pokazuje tylko decyzje
+i ostrzeżenia, `--skip <agent_id>` pomija wybranego agenta. Agentów można też uruchomić bez
+symulatora (`python agents/run_mas.py`) i symulator w drugim terminalu.
+
+- **Scenariusz i seed:** argumenty symulatora po `--` (`--config simulator/scenarios/S1…S5.json`, `--seed N`, `--days N`).
+- **Kadencja decyzji:** `planner.decision_every_ticks` w `agents/config.json` (domyślnie 4 kroki = 1 h;
+  ta sama wartość obowiązuje w fazie 4). Bez edycji pliku: `python agents/run_mas.py --set planner.decision_every_ticks=1 --sim -- ...`.
+- **Moduł decyzyjny:** `planner.policy` (`rules`; w fazie 4 `llm`), reguły w `agents/policies/rules.py`.
+- **Wyniki:** log prawdy `runs/<run_id>/events.jsonl`, rozmowy agentów `runs/<run_id>/agents.jsonl`,
+  podsumowanie komunikacji `runs/<run_id>/agents_summary.json`.
+- **Demo awarii agenta:** `kill <PID>` jednego agenta w trakcie przebiegu. Reszta działa dalej, a na
+  `agro/notify` pojawia się ostrzeżenie (np. „brak stanu strefy Z3”, „valve_Z1 nie odpowiada”).
 
 ### Agent regułowy (faza 2)
 
@@ -192,7 +218,8 @@ nawadniania) i `regulowy` (agent z fazy 2); nowe dopisuje się w `VARIANTS` w `e
 ## Wykorzystanie AI
 
 - Maciej Mężyk (wizualizator) — OpenAI Codex (m.in. Astra 6.2). Analiza wymagań, generowanie kodu interfejsu, konfiguracja WebSocket i testy integracji MQTT.
-- Artur Dwornik (agent regułowy) — Claude Code (Claude Opus 5.5). Zaproponowanie reguł agenta nawadniania.
+- Artur Dwornik (agent regułowy w fazie 2, wariant A w fazie 3) — Claude Code (Claude Opus 5.5).
+  Faza 2: zaproponowanie reguł agenta nawadniania. Faza 3: generowanie kodu agentów (`agents/`), Kod, wyniki i dokumentację przejrzałem i sprawdziłem na przebiegach.
 - Michał Dydek (ewaluacja) — Claude Code (Claude Opus 5.5). Generowanie kodu skryptów ewaluacji (`run_eval.py`, `summarize.py`) i testów.
 - Maciej Brzeżawski (symulator) — Cursor (agent AI, Claude Opus 5.5). Generowanie kodu symulatora i testów, uproszczenie wzoru ET₀, walidacja komend, tryb synchroniczny i dokumentacja symulatora. Kod przejrzany, uruchomiony i przetestowany przez autora.
 
@@ -205,5 +232,6 @@ nawadniania) i `regulowy` (agent z fazy 2); nowe dopisuje się w `VARIANTS` w `e
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | Maciej Brzeżawski | symulator pola: model wody i pogody, zakłócenia i awarie (konfiguracja i na żywo), walidacja komend, log prawdy, tryb synchroniczny; kontrakt po stronie symulatora | `simulator/`, `tests/test_simulator.py`, `docs/simulator.md`, `CHANGELOG.md`; commit `3e03ab9` (faza 2) i poprawki fazy 3 |
 | Michał Dydek | ewaluacja: metryki M1–M3 i powody odrzuceń z logu prawdy, uruchamianie całej ewaluacji jedną komendą (warianty × scenariusze × seedy), punkt odniesienia bez nawadniania, wyniki fazy 2 | `eval/`, `tests/test_eval.py`; commit `a6cc208` (faza 2) i ewaluacja fazy 3 |
+| Artur Dwornik | wariant A: agenci z fazy 1 jako osobne procesy, protokół i koordynacja, SafetyAgent, moduł decyzyjny `policy: rules`, kadencja w konfiguracji | `agents/`, `tests/test_mas.py`, `tests/mas_harness.py`, `docs/mas.md`, `contracts/api.md` (protokół agentów), `CHANGELOG.md` |
 
 
