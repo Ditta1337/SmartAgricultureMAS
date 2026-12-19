@@ -2,6 +2,22 @@
 
 Każda zmiana `contracts/api.md` od tagu `faza-1`: data, co i dlaczego.
 
+## 2026-12-19 — wersja 3 kontraktu (faza 3, klasyczny MAS)
+
+Tematy symulatora **[F2]** i format komend do aktuatorów się nie zmieniają. Zmiany dotyczą
+tematów, które publikują agenci, i weszły do kontraktu przed kodem agentów.
+
+| Zmiana | Powód |
+| --- | --- |
+| Wspólna koperta rozmów agentów: `performative`, `from`, `to`, `conversation_id`, `type`, `content`, `tick`, `sim_time` (zamiast `from`/`to`/`type`/`payload`) | wymaganie fazy 3: protokół z performatywem i identyfikatorem rozmowy; bez `conversation_id` nie da się powiązać odpowiedzi z prośbą ani odtworzyć rozmowy z logu |
+| `agro/plan` i `agro/plan/verdict` w tej samej kopercie; plan w `content` (pola planu bez zmian) + opcjonalne `meta` (`policy`, `latency_ms`, `tokens_in`, `tokens_out`, `fallback`) | jeden format dla wszystkich rozmów; LLM w fazie 4 generuje tylko `content`, a Planner dokleja kopertę; `meta` przenosi koszt decyzji do `agro/log/decision` |
+| Rodzaje rozmów `water_budget`, `plan`, `verdict`, `irrigate` z listą performatywów i treści (w miejsce `resource_status`/`irrigate`/`error`) | koordynacja: negocjacja przydziału wody Planner ↔ Resource, walidacja planu przez Safety, zlecanie dawek ValveAgentom z potwierdzeniem wyniku |
+| `agro/zone/<zone>/state`: `quality` dostaje wartość `faulty`, dochodzą `source`, `fault`, `age_ticks`, `raw_pct`; `vwc_pct` może być `null` | Planner musi wiedzieć, ile lat ma odczyt, czy czujnik jest zawieszony albo dryfuje i czy wartość pochodzi z czujnika, czy z modelu bilansu wody |
+| Kody powodów odrzucenia planu w formacie `<kod>:<strefa lub pole>[=wartość]` | uwaga po fazie 2: odrzucenie ma mówić, co jest nie tak — w fazie 4 te same powody dostanie LLM |
+| `agro/log/decision`: pola `policy`, `items`, `rationale`; `latency_ms` może być `null` | wizualizator i ewaluacja pokazują decyzję z uzasadnieniem bez łączenia kilku tematów |
+| `agro/notify`: pole `agent_id`, publikować może każdy agent | o awarii czujnika, braku wody czy niedziałającym agencie informuje ten agent, który to wykrył |
+| Zasada: na `agro/actuators/#` publikują tylko `resource` i `valve_<zone>`, plan bez `accept` Safety nie jest wykonywany | walidator bezpieczeństwa jako punkt wymiany na fazę 4 (LLM nie dostaje dostępu do aktuatorów) |
+
 ## 2026-12-18 — wersja 3 kontraktu (faza 3, symulator)
 
 Formaty wiadomości czujników, stanu urządzeń i komend się nie zmieniają. Zmienia się treść

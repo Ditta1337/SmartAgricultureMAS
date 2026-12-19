@@ -7,8 +7,8 @@ krótkiego uzasadnienia w `CHANGELOG.md`.
 Prefiks: `agro/` · czas: `sim_time` (ISO-8601) · krok: 15 min = 1 `tick` · strefy: `Z1`…`Z4`  
 Wersja: **3** · tagi: `faza-1` (wersja 1), `faza-2` (wersja 2), `faza-3` (wersja 3; zmiany w `CHANGELOG.md`)
 
-**[F2]** = temat działa w fazie 2 (obsługuje go symulator). Tematy bez oznaczenia
-publikują agenci — będą działać w fazie 3.
+**[F2]** = temat działa od fazy 2 (obsługuje go symulator). **[F3]** = temat publikują agenci
+wariantu A od fazy 3 (`agents/`). Rozmowy agentów opisuje sekcja [Protokół agentów](#protokół-agentów-f3).
 
 ## Tematy MQTT
 
@@ -22,14 +22,14 @@ publikują agenci — będą działać w fazie 3.
 | `agro/device/pump/P1/state` **[F2]** | sym → ResourceAgent | symulator | `{"tick": int, "sim_time": str, "on": bool, "fault": null\|"offline"}` | 0 |
 | `agro/device/valve/<zone>/state` **[F2]** | sym → ValveAgent | symulator | `{"tick": int, "sim_time": str, "zone": str, "open": bool, "fault": null\|"offline"}` | 0 |
 | `agro/event` **[F2]** | panel → Planner | operator / scenariusz (w F2: symulator z pliku scenariusza) | `{"tick": int, "sim_time": str, "event_id": str, "zone": str\|null, "from": str, "to": str, "no_irrigation": bool, "note": str≤300}` | 1 |
-| `agro/zone/<zone>/state` | Sensor → Planner | SensorAgent | `{"tick": int, "sim_time": str, "zone": str, "vwc_pct": number, "quality": "ok"\|"stale"}` | 0 |
+| `agro/zone/<zone>/state` **[F3]** | Sensor → Planner | SensorAgent | `{"tick": int, "sim_time": str, "zone": str, "vwc_pct": number\|null, "quality": "ok"\|"stale"\|"faulty", "source": "sensor"\|"corrected"\|"model", "fault": null\|"stuck"\|"drift", "age_ticks": int\|null, "raw_pct": number\|null}` | 0 |
 | `agro/actuators/<id>/set` **[F2]** | agenci → sym | ValveAgent / ResourceAgent | `{"value": …, "agent_id": str, "tick": int, "reason": str, "cmd_id": str}` | 1 |
 | `agro/actuators/<id>/ack` **[F2]** | sym → agenci | symulator | `{"cmd_id": str\|null, "tick": int, "sim_time": str, "accepted": bool, "reason": str\|null}` | 1 |
-| `agro/agents/<agent_id>/msg` | agent → agent | agent | `{"from": str, "to": str, "type": "resource_status"\|"irrigate"\|"error", "payload": object, "tick": int, "sim_time": str}` | 1 |
-| `agro/plan` | Planner → Safety | PlannerAgent | `{"plan_id": str, "variant": "A"\|"B", "created": str, "items": [{"zone", "start", "duration_min": 1…120}], "rationale": str\|null, "tick": int, "sim_time": str}` | 1 |
-| `agro/plan/verdict` | Safety → Planner | SafetyAgent | `{"plan_id": str, "verdict": "accept"\|"refuse", "reasons": str[], "tick": int, "sim_time": str}` | 1 |
-| `agro/log/decision` | Safety → Logger | SafetyAgent | `{"tick": int, "sim_time": str, "plan_id": str, "variant": "A"\|"B", "verdict": str, "reasons": str[], "latency_ms": int, "tokens_in": int\|null, "tokens_out": int\|null, "fallback": bool}` | 1 |
-| `agro/notify` | Planner/Safety → UI | PlannerAgent / SafetyAgent | `{"tick": int, "sim_time": str, "level": "info"\|"warning"\|"critical", "zone": str\|null, "text": str}` | 1 |
+| `agro/agents/<agent_id>/msg` **[F3]** | agent → agent | każdy agent | koperta protokołu (niżej), `to` = `<agent_id>` | 1 |
+| `agro/plan` **[F3]** | Planner → Safety | PlannerAgent | koperta: `performative: "propose"`, `type: "plan"`, `content` = plan (niżej) | 1 |
+| `agro/plan/verdict` **[F3]** | Safety → Planner | SafetyAgent | koperta: `performative: "accept"\|"reject"`, `type: "verdict"`, `content: {"plan_id": str, "verdict": "accept"\|"refuse", "reasons": str[]}` | 1 |
+| `agro/log/decision` **[F3]** | Safety → Logger | SafetyAgent | `{"tick": int, "sim_time": str, "plan_id": str, "variant": "A"\|"B", "policy": str, "verdict": str, "reasons": str[], "items": int, "rationale": str\|null, "latency_ms": int\|null, "tokens_in": int\|null, "tokens_out": int\|null, "fallback": bool}` | 1 |
+| `agro/notify` **[F3]** | agenci → UI | każdy agent | `{"tick": int, "sim_time": str, "level": "info"\|"warning"\|"critical", "zone": str\|null, "text": str≤300, "agent_id": str}` | 1 |
 
 Kadencja **[F2]**: `agro/clock`, czujniki, `agro/resource/water` i stany urządzeń — co krok;
 `agro/forecast` — co 4 kroki (1 h); `agro/event` — w chwili z pliku scenariusza.
@@ -131,3 +131,50 @@ Przy `invalid_json` i `invalid_type:payload` pole `cmd_id` w ack ma wartość `n
 - Akcja nieprawidłowa jest odrzucana i logowana (`"accepted": false`) — to dane do ewaluacji.
 - Każdy komunikat aktuatora ma pole `reason` (krótkie uzasadnienie decyzji).
 - A i B używają tych samych czujników i aktuatorów; różnica tylko w `PlannerAgent`.
+
+## Protokół agentów [F3]
+
+Agenci rozmawiają wyłącznie przez broker. Każda wiadomość agent → agent (`agro/agents/<id>/msg`,
+`agro/plan`, `agro/plan/verdict`) ma tę samą kopertę:
+
+```json
+{"performative": "request", "from": "planner", "to": "resource", "conversation_id": "c-A-120",
+ "type": "water_budget", "content": {...}, "tick": 120, "sim_time": "2027-07-02T06:00:00"}
+```
+
+- `performative`: `request` · `agree` · `refuse` · `propose` · `accept` · `reject` · `inform` · `failure`
+- `conversation_id`: wszystkie wiadomości jednej rozmowy (jednego cyklu decyzji) mają ten sam identyfikator,
+  odpowiedź zawsze go powtarza.
+- `content`: treść zależna od `type` (tabela niżej). Teksty w `reason` ≤ 300 znaków.
+
+Identyfikatory agentów: `sensor_<zone>` (×4), `planner`, `safety`, `resource`, `valve_<zone>` (×4), `logger`.
+
+| `type` | Rozmowa | Performatywy | `content` |
+| --- | --- | --- | --- |
+| `water_budget` | Planner → Resource: prośba o wodę na dawki | `request` | `{"items": [{"zone", "duration_min", "priority": number, "volume_m3": number}]}` |
+| | Resource → Planner: przydział (może być mniejszy) albo odmowa | `propose` / `refuse` | `{"items": [{"zone", "duration_min", "volume_m3"}], "water_left_today_m3": number\|null, "tank_pct": number\|null, "reason": str}` |
+| | Planner → Resource: przyjęcie przydziału (rezerwacja, włączenie pompy) albo rezygnacja | `accept` / `reject` | `{"plan_id": str, "items": [...], "reason": str}` |
+| `plan` | Planner → Safety (`agro/plan`) | `propose` | plan: `{"plan_id": str, "variant": "A"\|"B", "created": str, "items": [{"zone": str, "start": ISO-8601, "duration_min": 1…120}], "rationale": str\|null, "meta": {"policy": str, "latency_ms": int\|null, "tokens_in": int\|null, "tokens_out": int\|null, "fallback": bool}}` |
+| `verdict` | Safety → Planner (`agro/plan/verdict`) | `accept` / `reject` | `{"plan_id": str, "verdict": "accept"\|"refuse", "reasons": str[]}` |
+| `irrigate` | Planner → ValveAgent: wykonaj dawkę | `request` | `{"plan_id": str, "zone": str, "start": ISO-8601, "duration_min": 1…120, "reason": str}` |
+| | ValveAgent → Planner: przyjmuję / odmawiam | `agree` / `refuse` | `{"plan_id": str, "zone": str, "reason": str\|null}` |
+| | ValveAgent → Planner: wynik komendy w symulatorze | `inform` / `failure` | `{"plan_id": str, "zone": str, "cmd_id": str, "reason": str\|null}` |
+
+Przebieg jednego cyklu decyzji (co `planner.decision_every_ticks` kroków, `agents/config.json`):
+
+1. Planner: przekonania → `decide(beliefs)` (polityka z `planner.policy`, w A `rules`) → lista dawek.
+2. `request water_budget` → Resource: `propose` (przydział według priorytetu, przy braku wody dawki
+   skrócone lub pominięte) albo `refuse` (awaria pompy, pusty zbiornik, limit wyczerpany).
+3. `propose plan` na `agro/plan` → Safety: `accept` albo `reject` z listą powodów na `agro/plan/verdict`.
+   Po `reject` Planner usuwa dawki wskazane w powodach i proponuje plan jeszcze raz (najwyżej raz).
+4. Po `accept`: Planner → Resource `accept` (rezerwacja wody, Resource włącza `pump_P1`),
+   Planner → `valve_<zone>` `request irrigate`; ValveAgent wysyła komendę do symulatora i raportuje wynik.
+5. Brak odpowiedzi w `planner.reply_timeout_ticks` krokach kończy cykl bez wykonania (bez walidacji
+   nic nie trafia do aktuatorów) i daje `agro/notify` o niedziałającym agencie.
+
+Kodowanie powodów odrzucenia planu (`reasons`): `<kod>` albo `<kod>:<strefa lub pole>[=wartość]`, np.
+`duration_out_of_range:Z1=140`, `no_irrigation_window:Z2`, `too_many_open_valves:3>2`, `stale_plan:6`,
+`missing_field:items[0].duration_min`, `water_limit:12.0>5.5`.
+
+Kto publikuje na `agro/actuators/#`: tylko `resource` (`pump_P1`) i `valve_<zone>` (swój zawór).
+Plan (także z LLM w fazie 4) nigdy nie trafia do aktuatorów bez `accept` od SafetyAgent.
