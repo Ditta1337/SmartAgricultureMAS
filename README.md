@@ -198,6 +198,7 @@ python -m unittest discover tests        # testy modelu, walidacji, awarii i pow
 ```bash
 docker compose up -d
 python eval/run_eval.py                                      # warianty mas, regulowy, brak × S1–S5 × 5 seedów × 14 dni
+python eval/run_eval.py --variants mas regulowy brak --scenarios S1 S4 S5 --days 2  # siatka fazy 3
 python eval/run_eval.py --variants mas regulowy              # wariant A i punkt odniesienia z fazy 2
 python eval/run_eval.py --scenarios S1 S4 S5                 # wybrane scenariusze (w tym trudne S4 i S5)
 python eval/run_eval.py --scenarios S4 --seeds 1 2 --days 2  # szybka próba
@@ -208,8 +209,7 @@ Skrypt sam uruchamia agentów i symulator (`--sync`) i wypisuje tabele w Markdow
 dla każdego wariantu i scenariusza oraz pojedyncze przebiegi. W tym czasie nie uruchamiaj innych
 agentów ani symulatorów — korzystają z tego samego brokera. Warianty: `mas` (klasyczny MAS, faza 3),
 `regulowy` (agent z fazy 2) i `brak` (punkt odniesienia bez nawadniania). Wyniki fazy 2 są w
-`eval/results_faza2.md`. Tabele fazy 3 zapisujemy w `eval/results_faza3.md` po przebiegu
-`python eval/run_eval.py --variants mas regulowy brak`.
+`eval/results_faza2.md`. Wyniki fazy 3 zapisujemy w `eval/results_faza3.md`.
 
 ## Zasady, których się trzymamy przez cały projekt
 
