@@ -8,6 +8,8 @@ Przykłady:
   python simulator/inject.py valve_offline --target valve_Z2
   python simulator/inject.py sensor_stuck --target soil_vwc_Z3
   python simulator/inject.py sensor_offline --target weather_rain --duration-ticks 8
+  python simulator/inject.py phantom_forecast --in-h 10 --mm 12   # fałszywa prognoza opadu
+  python simulator/inject.py set device_delay enabled=true max_ticks=2
   python simulator/inject.py clear --target all
   python simulator/inject.py noise --sigma 4 --scale 3
   python simulator/inject.py set dropout prob=0.3 enabled=true
@@ -31,6 +33,11 @@ def build_spec(a):
             spec["target"] = a.target
         if a.duration_ticks is not None:
             spec["duration_ticks"] = a.duration_ticks
+        if a.duration_h is not None:
+            spec["duration_h"] = a.duration_h
+        return spec
+    if a.kind == "phantom_forecast":
+        spec = {"type": "phantom_forecast", "in_h": a.in_h, "mm": a.mm}
         if a.duration_h is not None:
             spec["duration_h"] = a.duration_h
         return spec
@@ -58,13 +65,16 @@ def build_spec(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("kind", choices=FAULTS + ["clear", "noise", "set", "pause", "resume", "speed", "raw"])
+    ap.add_argument("kind", choices=FAULTS + ["phantom_forecast", "clear", "noise", "set",
+                                              "pause", "resume", "speed", "raw"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--target")
     ap.add_argument("--duration-ticks", type=int)
     ap.add_argument("--duration-h", type=float)
     ap.add_argument("--sigma", type=float, help="σ szumu wilgotności [p.p.]")
     ap.add_argument("--scale", type=float, help="mnożnik σ pozostałych czujników")
+    ap.add_argument("--in-h", type=float, default=6.0, help="phantom_forecast: za ile godzin 'opad'")
+    ap.add_argument("--mm", type=float, default=12.0, help="phantom_forecast: zapowiadany opad [mm]")
     ap.add_argument("--broker", default="localhost")
     ap.add_argument("--port", type=int, default=1883)
     ap.add_argument("--timeout", type=float, default=5.0)

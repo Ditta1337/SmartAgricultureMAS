@@ -15,6 +15,7 @@ Uruchomienie:
     python simulator/sim.py --config simulator/scenarios/S5.json --seed 7
     python simulator/sim.py --set disturbances.dropout.prob=0.2 --set days=2
     python simulator/sim.py --offline --tick-real-seconds 0      # bez brokera
+    python simulator/sim.py --sync --tick-real-seconds 0         # krok, gdy agenci skończą
 """
 import argparse
 import hashlib
@@ -35,6 +36,16 @@ TOPIC_ACT_SET = f"{PREFIX}/actuators/+/set"
 TOPIC_INJECT = "sim/inject"
 TOPIC_INJECT_ACK = "sim/inject/ack"
 TOPIC_TRUTH = "sim/truth"
+# Tematy agro/, które publikuje sam symulator. W trybie sync wszystko inne na agro/# to
+# aktywność agentów (wiadomości między agentami, plany, komendy).
+SIM_TOPIC_PREFIXES = tuple(f"{PREFIX}/{t}" for t in (
+    "clock", "control", "sensors/", "forecast", "resource/", "device/", "event"))
+
+
+def is_agent_topic(topic):
+    if topic.startswith(f"{PREFIX}/actuators/"):
+        return topic.endswith("/set")
+    return topic.startswith(f"{PREFIX}/") and not topic.startswith(SIM_TOPIC_PREFIXES)
 
 
 def parse_overrides(pairs):
@@ -63,10 +74,18 @@ class Runner:
             overrides["days"] = args.days
         if args.tick_real_seconds is not None:
             overrides["tick_real_seconds"] = args.tick_real_seconds
+        if args.sync:
+            overrides.setdefault("sync", {})["enabled"] = True
         self.cfg = load_config(args.config, overrides)
         self.world = World(self.cfg)
         self.offline = args.offline
         self.tick_real_seconds = float(self.cfg.get("tick_real_seconds", 0.5))
+        sync = self.cfg.get("sync", {})
+        self.sync = bool(sync.get("enabled")) and not self.offline
+        self.sync_idle_s = float(sync.get("idle_ms", 50)) / 1000
+        self.sync_max_s = float(sync.get("max_ms", 5000)) / 1000
+        self.sync_timeouts = 0
+        self.last_activity = 0.0
         self.truth_mqtt = bool(self.cfg.get("truth_mqtt", True)) and not self.offline
         self.run_id = args.run_id or (f"{self.world.scenario}_seed{self.cfg['seed']}_"
                                       f"{datetime.now():%Y%m%d_%H%M%S}")
@@ -94,16 +113,46 @@ class Runner:
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"simulator-{self.run_id}")
         self.client.on_message = self._on_message
         self.client.connect(broker, port)
-        self.client.subscribe([(TOPIC_ACT_SET, 1), (TOPIC_INJECT, 1)])
+        # W trybie sync jedna subskrypcja agro/# (bez nakładania się z .../set, żeby broker
+        # nie dostarczał komend podwójnie).
+        main_sub = (f"{PREFIX}/#", 1) if self.sync else (TOPIC_ACT_SET, 1)
+        self.client.subscribe([main_sub, (TOPIC_INJECT, 1)])
         self.client.loop_start()
 
     def _on_message(self, client, userdata, msg):
+        topic = msg.topic
+        if topic != TOPIC_INJECT and not is_agent_topic(topic):
+            return  # echo własnych publikacji (tryb sync)
         with self.lock:
             self.arrival += 1
-            if msg.topic == TOPIC_INJECT:
+            self.last_activity = time.monotonic()
+            if topic == TOPIC_INJECT:
                 self.injections.append((msg.payload, self.arrival))
-            else:
-                self.commands.append((msg.topic.split("/")[2], msg.payload, self.arrival))
+            elif topic.startswith(f"{PREFIX}/actuators/"):
+                parts = topic.split("/")
+                if len(parts) == 4:
+                    self.commands.append((parts[2], msg.payload, self.arrival))
+
+    def _wait_for_agents(self):
+        """Tryb sync: czekaj, aż agenci przestaną publikować (cisza przez idle_ms), maks. max_ms.
+        Każdy przeskok w łańcuchu agentów (Sensor -> Planner -> Safety -> Valve) odnawia ciszę,
+        więc cała decyzja zdąży wejść w ten sam krok niezależnie od obciążenia komputera."""
+        start = time.monotonic()
+        with self.lock:
+            self.last_activity = start
+        while True:
+            time.sleep(0.002)
+            now = time.monotonic()
+            with self.lock:
+                idle = now - self.last_activity
+            if idle >= self.sync_idle_s:
+                return now - start
+            if now - start >= self.sync_max_s:
+                self.sync_timeouts += 1
+                if self.sync_timeouts in (1, 10, 100):
+                    print(f"[tick {self.world.tick}] sync: agenci nie ucichli w {self.sync_max_s} s "
+                          f"(przekroczeń: {self.sync_timeouts})", flush=True)
+                return now - start
 
     def publish(self, topic, payload, qos=0):
         if self.client:
@@ -191,12 +240,15 @@ class Runner:
             for topic, payload, qos in out:
                 self.publish(f"{PREFIX}/{topic}", payload, qos)
             w.step()
-            if self.tick_real_seconds > 0:
-                time.sleep(self.tick_real_seconds)
+            # Krok trwa co najmniej tick_real_seconds; w trybie sync także do ciszy u agentów.
+            waited = self._wait_for_agents() if self.sync else 0.0
+            if self.tick_real_seconds > waited:
+                time.sleep(self.tick_real_seconds - waited)
 
         self.publish(f"{PREFIX}/control", {"event": "stop", "run_id": self.run_id}, qos=1)
         self.write({"type": "run_end", "run_id": self.run_id, "ticks_done": w.tick,
                     "interrupted": self.stop, "used_total_m3": round(w.used_total, 3),
+                    "sync": self.sync, "sync_timeouts": self.sync_timeouts,
                     "wall_time": datetime.now().isoformat(timespec="seconds"),
                     "wall_seconds": round(time.time() - wall_start, 1)})
         self.log.close()
@@ -220,6 +272,8 @@ def main():
     ap.add_argument("--run-id")
     ap.add_argument("--runs-dir", default="runs")
     ap.add_argument("--offline", action="store_true", help="bez brokera MQTT (test modelu i powtarzalności)")
+    ap.add_argument("--sync", action="store_true",
+                    help="tryb synchroniczny: następny krok dopiero, gdy agenci ucichną (sync.idle_ms, sync.max_ms)")
     args = ap.parse_args()
 
     runner = Runner(args)

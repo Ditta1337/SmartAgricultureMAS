@@ -49,6 +49,8 @@
 
   "validation": {"max_cmd_age_ticks": 4},
 
+  "sync": {"enabled": false, "idle_ms": 50, "max_ms": 5000},
+
   "disturbances": {},
 
   "faults": [],

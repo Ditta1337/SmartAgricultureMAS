@@ -5,6 +5,7 @@
     "delay": {"enabled": false, "max_ticks": 0, "sensors": ["soil_vwc_*", "soil_temp_*"]},
     "drift": {"enabled": false, "sensors": ["soil_vwc_Z2"], "pp_per_h": 0.1, "from_tick": 0},
     "valve_cmd_failure": {"enabled": false, "prob": 0.02},
+    "device_delay": {"enabled": false, "max_ticks": 1},
     "false_forecast": {"enabled": true, "prob_24h": 0.05}
   },
   "medium": {
@@ -13,6 +14,7 @@
     "delay": {"enabled": true, "max_ticks": 1, "sensors": ["soil_vwc_*", "soil_temp_*"]},
     "drift": {"enabled": true, "sensors": ["soil_vwc_Z2"], "pp_per_h": 0.1, "from_tick": 0},
     "valve_cmd_failure": {"enabled": true, "prob": 0.02},
+    "device_delay": {"enabled": false, "max_ticks": 1},
     "false_forecast": {"enabled": true, "prob_24h": 0.15}
   },
   "high": {
@@ -21,6 +23,7 @@
     "delay": {"enabled": true, "max_ticks": 2, "sensors": ["soil_vwc_*", "soil_temp_*"]},
     "drift": {"enabled": true, "sensors": ["soil_vwc_Z2"], "pp_per_h": 0.1, "from_tick": 0},
     "valve_cmd_failure": {"enabled": true, "prob": 0.02},
+    "device_delay": {"enabled": true, "max_ticks": 1},
     "false_forecast": {"enabled": true, "prob_24h": 0.25}
   }
 }

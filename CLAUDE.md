@@ -9,9 +9,8 @@ multi-agent system variants are compared on the same simulator: classic rule-bas
 MAS with an LLM planner (**B**). Docs, code comments, CLI help and log messages are in **Polish** —
 keep new ones in Polish to match.
 
-Work is organised in phases tagged `faza-1` … `faza-5`. Phase 2 (simulator, visualizer, a single
-rule-based agent) is in progress. The full agent set (Sensor/Planner/Safety/Valve/Resource,
-phase 3) and the LLM variant (phase 4) are not implemented yet.
+Work is organised in phases tagged `faza-1` … `faza-5`. Phase 3 (variant A, classic MAS in
+`agents/`) is in progress; the LLM variant (phase 4) is not implemented yet.
 
 ## Commands
 
@@ -24,8 +23,14 @@ python simulator/sim.py --config simulator/scenarios/S5.json --seed 3
 python simulator/sim.py --set disturbances.dropout.prob=0.2 --days 2 --tick-real-seconds 0.1
 python simulator/sim.py --offline --tick-real-seconds 0 --run-id a   # no broker, model only
 
+python simulator/sim.py --sync --tick-real-seconds 0 --seed 3 # next tick only after agents go quiet (deterministic with agents)
+
 python simulator/inject.py pump_offline --duration-h 6 # live fault injection (needs running sim)
+python simulator/inject.py phantom_forecast --in-h 10 --mm 12 # live false rain forecast
 python simulator/probe.py                              # sends 16 valid/invalid commands, checks acks
+
+python agents/run_mas.py --sim -- --config simulator/scenarios/S4.json --seed 1 --days 3 --tick-real-seconds 0.1
+python -m unittest tests.test_mas                      # variant A tests (in-process bus, no broker)
 
 python -m unittest discover tests                      # all tests (no broker needed)
 python -m unittest tests.test_simulator.TestValidation.test_rejections   # single test
@@ -76,21 +81,41 @@ Full model equations, disturbance keys, fault schema and truth-log record types:
 Vite + TypeScript single page (`main.ts`), connects to `ws://127.0.0.1:19001/mqtt`, subscribes to
 `sim/truth/*`, can publish `sim/inject`, and can load a saved `runs/<id>/events.jsonl` offline.
 
-### Agent (`agents/rule_agent.py`)
+### Variant A — classic MAS (`agents/`, phase 3)
 
-Phase-2 rule-based irrigation agent (single process). `IrrigationAgent.handle(topic, data)` is pure
-logic returning `(topic, payload, qos)` commands; MQTT/paho lives only in `main()`. Decisions fire
-on `agro/clock` with hysteresis thresholds per zone (hardcoded agronomic START/STOP, not read from
-simulator config). `tests/test_rule_agent.py` drives `World` + agent without a broker, mirroring
-`Runner.run()` ordering (commands from tick t applied at t+1, pump before valves).
-Run: `python agents/rule_agent.py` (before `sim.py`; exits on `agro/control` stop).
+12 processes, one MQTT client each, launched by `agents/run_mas.py` (`--sim -- <sim.py args>` also starts
+the simulator; `--set key=value` overrides `agents/config.json`; `--skip <agent_id>`). Roles, protocol
+example and deviations from phase 1: `docs/mas.md`. Protocol (performative envelope, conversation types
+`water_budget`/`plan`/`verdict`/`irrigate`): `contracts/api.md` v3 — change the contract + `CHANGELOG.md`
+before the code.
+
+- Every agent subclasses `common.Agent`: pure `handle(topic, data) -> [(topic, payload, qos)]`,
+  hooks `reset/on_clock/on_message/on_stop`, `send(performative, to, type, content, conversation_id)`.
+  paho is used only in `common.run()`, so agents are testable without a broker.
+- Decision cycle: `PlannerAgent` every `planner.decision_every_ticks` (default 4 = 1 h, must stay the
+  same in phase 4; see `docs/mas.md`) calls `policy.decide(beliefs)` (`agents/policies/`, chosen by `planner.policy`;
+  phase 4 adds `llm`) → Resource negotiates water → Safety validates (`safety_agent.validate_plan`,
+  pure) → ValveAgents execute. Nothing reaches actuators without Safety `accept`; only `resource`
+  and `valve_<z>` publish on `agro/actuators/#`.
+- `SensorAgent` fuses readings with a water-balance model and detects stale/stuck/drifting sensors;
+  thresholds/crop params live in `agents/config.json` (agents never read simulator config).
+- Timing subtlety: commands sent in tick t apply at t+1; messages of tick t arrive after `agro/clock` t,
+  so SensorAgent finalises tick t on clock t+1. Pending water is counted from the tick of the last
+  `agro/resource/water` message (MQTT ordering races otherwise double-count).
+- `tests/mas_harness.py` runs `World` + all agents on an in-memory bus mirroring `Runner.run()`
+  (`kill={tick: [agent_id]}` simulates a dead process); `tests/test_mas.py` uses it.
+- `agents/rule_agent.py` is the single phase-2 agent kept as the evaluation baseline
+  (`tests/test_rule_agent.py`).
 
 ### Evaluation (`eval/`)
 
+`eval/run_eval.py` runs variants × scenarios × seeds (agents + `sim.py --sync`; variant → agent
+processes in `VARIANTS`) into `runs/eval_<variant>_<scenario>_<days>d_seed<N>` and prints the tables.
 `eval/summarize.py runs/*` computes M1 (m³/ha), M2 (% zone-steps in `[theta_stress, theta_fc]`),
 M3 (zone-hours below `theta_stress`) and command/rejected counts from `runs/*/events.jsonl`, and
-prints a Markdown table with mean ± std. dev. Phase-2 results (3 seeds, 2 days):
-`eval/results_faza2.md`. M4 is not implemented yet. Final results: mean ± spread over ≥ 5 runs.
+prints Markdown tables with mean ± std. dev. per group (directory name up to `_seed<N>`). Variants: `mas` (variant A via `agents/run_mas.py`), `regulowy` (phase-2 agent), `brak` (no irrigation).
+Phase-2 results (3 seeds, 2 days): `eval/results_faza2.md`. After the phase-3 MQTT eval, save tables to
+`eval/results_faza3.md`. M4 is not implemented yet. Final results: mean ± spread over ≥ 5 runs.
 
 ## Project rules (from README)
 
