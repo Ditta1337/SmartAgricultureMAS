@@ -62,6 +62,8 @@ i ostrzeżenia, `--skip <agent_id>` pomija wybranego agenta. Agentów można te�
 symulatora (`python agents/run_mas.py`) i symulator w drugim terminalu.
 
 - **Scenariusz i seed:** argumenty symulatora po `--` (`--config simulator/scenarios/S1…S5.json`, `--seed N`, `--days N`).
+- **Powtarzalny i szybki przebieg:** `--sync --tick-real-seconds 0` po `--` (symulator robi następny krok,
+  gdy agenci skończą; ten sam seed daje ten sam log prawdy, 3 doby w ok. 20 s).
 - **Kadencja decyzji:** `planner.decision_every_ticks` w `agents/config.json` (domyślnie 4 kroki = 1 h;
   ta sama wartość obowiązuje w fazie 4). Bez edycji pliku: `python agents/run_mas.py --set planner.decision_every_ticks=1 --sim -- ...`.
 - **Moduł decyzyjny:** `planner.policy` (`rules`; w fazie 4 `llm`), reguły w `agents/policies/rules.py`.

@@ -117,18 +117,22 @@ wybierany kluczem `planner.policy`. Faza 4 dopisuje `policies/llm.py` i wpis w `
 
 ## Gdzie wariant A radzi sobie źle (kandydaci na hipotezy fazy 4)
 
-Orientacyjnie, harness offline (`tests/mas_harness.py`), 14 dni, seed 1 (pełna ewaluacja: `eval/`):
+Orientacyjnie, harness offline (`tests/mas_harness.py`) na symulatorze z fazy 3, 14 dni, seedy 1–5,
+średnia ± odch. std. (pełna ewaluacja przez MQTT: `eval/`):
 
 | Scenariusz | MAS: M3 stres [strefo-h] | MAS: M1 [m³/ha] | agent z fazy 2: M3 | agent z fazy 2: M1 |
 | --- | --- | --- | --- | --- |
-| S1 normalny sezon | 0 | 554 | 0 | 676 |
-| S2 prognoza deszczu | 0 | 595 | 170,0 | 533 |
-| S3 upał i wiatr | 34,0 | 770 | 250,5 | 664 |
-| S4 niedobór i awaria | 46,5 | 370 | 199,2 | 412 |
-| S5 zawodne czujniki | 80,0 | 500 | 303,2 | 442 |
+| S1 normalny sezon | 0,0 ± 0,0 | 646 ± 56 | 0,0 ± 0,0 | 746 ± 59 |
+| S2 prognoza deszczu | 0,0 ± 0,0 | 642 ± 28 | 179,5 ± 19,1 | 582 ± 34 |
+| S3 upał i wiatr | 98,5 ± 80,8 | 821 ± 36 | 249,9 ± 1,6 | 746 ± 70 |
+| S4 niedobór i awaria | 110,0 ± 78,8 | 400 ± 20 | 203,4 ± 2,8 | 418 ± 4 |
+| S5 zawodne czujniki | 55,1 ± 79,5 | 724 ± 58 | 273,6 ± 69,1 | 617 ± 217 |
+
+Duży rozrzut MAS wynika z pojedynczych seedów: w S3 (seed 2) zbiornik spada poniżej 5% i Resource
+odmawia wody, w S5 (seed 3) dryft czujnika Z2 jest wykryty dopiero po ok. 165 odczytach.
 
 - **Upał (S3):** reguły reagują dopiero na spadek wilgotności; pompa (6 m³/h) nie nadąża w dzień,
-  a zraszanie jest wstrzymywane przez wiatr. Lepsze byłoby planowanie z wyprzedzeniem na podstawie
+  zraszanie jest wstrzymywane przez wiatr, a zbiornik potrafi się opróżnić (`tank_low`). Lepsze byłoby planowanie z wyprzedzeniem na podstawie
   prognozy temperatury i ET (H2).
 - **Korekta dryftu:** SensorAgent szacuje tylko tempo dryftu i liczy korektę od swojego pierwszego
   odczytu. Jeśli dryft zaczął się później (albo agent wystartował w trakcie przebiegu), w `vwc_pct`
